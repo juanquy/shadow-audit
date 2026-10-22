@@ -1,0 +1,10 @@
+company: "Acme Studio (change me)"
+# Known stack -> lets the generator avoid false positives on the org's own tools.
+known_stack:
+  - name: "Salesforce"
+  - name: "Google Workspace (corporate)"
+  - name: "Slack Enterprise"
+monitors:
+  processes: true   # enabled in MVP
+  network: false    # future
+  clipboard: false  # future

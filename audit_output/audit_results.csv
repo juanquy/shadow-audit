@@ -1,0 +1,9 @@
+tool,risk,evidence,detected_at,note
+Ollama Server,high,Active listening port 11434 on http://127.0.0.1:11434,2026-10-22T19:05:05.583113+00:00,Unsanctioned local AI port discovered on endpoint.
+LocalAI / llama.cpp Server,high,Active listening port 8080 on http://127.0.0.1:8080,2026-10-22T19:05:05.583113+00:00,Unsanctioned local AI port discovered on endpoint.
+Extension: ChatGPT search,high,"Google Chrome extension installed (id=ejcfepkfckglbgocfkanmcdngdijcgld, version=1.11)",2026-10-22T19:05:05.585061+00:00,Browser extensions can read web session content and exfiltrate enterprise SaaS prompts.
+MCP: preferences (Claude Desktop),medium,MCP server 'preferences' configured in Claude Desktop is not in company approved list.,2026-10-22T19:05:05.582431+00:00,Unsanctioned MCP servers bypass corporate AI data boundaries.
+Claude Code CLI Agent,medium,Binary installed at: /home/juanquy/.nvm/versions/node/v24.19.0/bin/claude,2026-10-22T19:05:05.583113+00:00,Unsanctioned local AI cli discovered on endpoint.
+Codex CLI Tool,medium,Binary installed at: /usr/local/bin/codex,2026-10-22T19:05:05.583113+00:00,Unsanctioned local AI cli discovered on endpoint.
+Ollama CLI / Daemon,medium,Binary installed at: /usr/local/bin/ollama,2026-10-22T19:05:05.583113+00:00,Unsanctioned local AI cli discovered on endpoint.
+Hugging Face Model Hub Cache,medium,Model repository detected at: /home/juanquy/.cache/huggingface/hub,2026-10-22T19:05:05.583113+00:00,Unsanctioned local AI cache discovered on endpoint.

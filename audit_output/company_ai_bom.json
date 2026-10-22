@@ -1,0 +1,203 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:87a77f69-ed8e-4116-a2e7-95db05169b68",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-10-22T19:05:13.149504+00:00",
+    "tools": [
+      {
+        "vendor": "ShadowAudit",
+        "name": "shadow-audit-consolidator",
+        "version": "0.3.0"
+      }
+    ],
+    "manufacture": {
+      "name": "Acme Health Technologies"
+    },
+    "properties": [
+      {
+        "name": "fleet:total_hosts_audited",
+        "value": "1"
+      },
+      {
+        "name": "fleet:hosts_list",
+        "value": "studio"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "application",
+      "bom-ref": "mcp:claude desktop:preferences",
+      "name": "MCP Server: preferences",
+      "group": "MCP Client (Claude Desktop)",
+      "version": "local",
+      "description": "Command:  ",
+      "properties": [
+        {
+          "name": "mcp:config_path",
+          "value": "/home/juanquy/.config/Claude/claude_desktop_config.json"
+        },
+        {
+          "name": "mcp:env_keys",
+          "value": ""
+        },
+        {
+          "name": "governance:approved",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "machine-learning-model",
+      "bom-ref": "local-ai:port:ollama-server",
+      "name": "Ollama Server",
+      "group": "Local AI Runtime",
+      "version": "local",
+      "description": "Active listening port 11434 on http://127.0.0.1:11434",
+      "properties": [
+        {
+          "name": "service_type",
+          "value": "port"
+        },
+        {
+          "name": "governance:approved",
+          "value": "false"
+        },
+        {
+          "name": "risk",
+          "value": "high"
+        }
+      ]
+    },
+    {
+      "type": "machine-learning-model",
+      "bom-ref": "local-ai:port:localai-/-llama.cpp-server",
+      "name": "LocalAI / llama.cpp Server",
+      "group": "Local AI Runtime",
+      "version": "local",
+      "description": "Active listening port 8080 on http://127.0.0.1:8080",
+      "properties": [
+        {
+          "name": "service_type",
+          "value": "port"
+        },
+        {
+          "name": "governance:approved",
+          "value": "false"
+        },
+        {
+          "name": "risk",
+          "value": "high"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "local-ai:cli:claude-code-cli-agent",
+      "name": "Claude Code CLI Agent",
+      "group": "Local AI Runtime",
+      "version": "local",
+      "description": "Binary installed at: /home/juanquy/.nvm/versions/node/v24.19.0/bin/claude",
+      "properties": [
+        {
+          "name": "service_type",
+          "value": "cli"
+        },
+        {
+          "name": "governance:approved",
+          "value": "false"
+        },
+        {
+          "name": "risk",
+          "value": "medium"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "local-ai:cli:codex-cli-tool",
+      "name": "Codex CLI Tool",
+      "group": "Local AI Runtime",
+      "version": "local",
+      "description": "Binary installed at: /usr/local/bin/codex",
+      "properties": [
+        {
+          "name": "service_type",
+          "value": "cli"
+        },
+        {
+          "name": "governance:approved",
+          "value": "false"
+        },
+        {
+          "name": "risk",
+          "value": "medium"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "local-ai:cli:ollama-cli-/-daemon",
+      "name": "Ollama CLI / Daemon",
+      "group": "Local AI Runtime",
+      "version": "local",
+      "description": "Binary installed at: /usr/local/bin/ollama",
+      "properties": [
+        {
+          "name": "service_type",
+          "value": "cli"
+        },
+        {
+          "name": "governance:approved",
+          "value": "false"
+        },
+        {
+          "name": "risk",
+          "value": "medium"
+        }
+      ]
+    },
+    {
+      "type": "machine-learning-model",
+      "bom-ref": "local-ai:cache:hugging-face-model-hub-cache",
+      "name": "Hugging Face Model Hub Cache",
+      "group": "Local AI Runtime",
+      "version": "local",
+      "description": "Model repository detected at: /home/juanquy/.cache/huggingface/hub",
+      "properties": [
+        {
+          "name": "service_type",
+          "value": "cache"
+        },
+        {
+          "name": "governance:approved",
+          "value": "false"
+        },
+        {
+          "name": "risk",
+          "value": "medium"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "extension:google chrome:ejcfepkfckglbgocfkanmcdngdijcgld",
+      "name": "Browser AI: ChatGPT search",
+      "group": "Google Chrome Extension",
+      "version": "1.11",
+      "description": "Extension ID: ejcfepkfckglbgocfkanmcdngdijcgld",
+      "properties": [
+        {
+          "name": "extension:path",
+          "value": "/home/juanquy/.config/google-chrome/Default/Extensions/ejcfepkfckglbgocfkanmcdngdijcgld"
+        },
+        {
+          "name": "governance:known_ai",
+          "value": "true"
+        }
+      ]
+    }
+  ]
+}

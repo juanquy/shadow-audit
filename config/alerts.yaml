@@ -1,0 +1,48 @@
+# ---------------------------------------------------------------------------
+# ShadowAudit — Real-Time Alerting Configuration
+# ---------------------------------------------------------------------------
+# Copy this file to config/alerts.yaml and fill in real credentials.
+# Without this file, sensible in-memory defaults are used (stdout-only).
+
+# -- Routing rules -----------------------------------------------------------
+# Rules are evaluated top-to-bottom; the *highest-risk matching* rule wins.
+rules:
+  - min_risk: high
+    min_findings: 1
+    channels: [slack, email]
+    cooldown_seconds: 60
+
+  - min_risk: medium
+    min_findings: 1
+    channels: [slack]
+    cooldown_seconds: 300
+
+  - min_risk: low
+    min_findings: 3          # only alert on low-risk if >= 3 new findings
+    channels: [stdout]
+    cooldown_seconds: 3600
+
+# Global throttle: minimum seconds between *any* alert (avoids storms).
+global_cooldown_seconds: 60
+
+# -- Slack -------------------------------------------------------------------
+slack:
+  webhook_url: ""  # https://hooks.slack.com/services/T.../B.../xxxx
+
+# -- Email (SMTP) ------------------------------------------------------------
+email:
+  smtp_host: "smtp.gmail.com"
+  smtp_port: 587
+  use_tls: true
+  username: "alerts@yourcompany.com"
+  password: ""                # use app-specific password
+  from_addr: "shadowaudit@yourcompany.com"
+  to_addrs:
+    - "security@yourcompany.com"
+
+# -- Generic webhook (PagerDuty, Opsgenie, custom) ---------------------------
+webhook:
+  url: ""                     # https://events.pagerduty.com/v2/enqueue
+  headers:
+    Content-Type: "application/json"
+    # Authorization: "Bearer ..."

@@ -1,0 +1,102 @@
+"""Live watcher daemon for ShadowAudit.
+
+Scans the host periodically and fires alerts when new shadow-AI findings
+are detected. Can run as a foreground daemon or one-shot check.
+"""
+from __future__ import annotations
+
+import json
+import os
+import signal
+import socket
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from ..alerts import AlertConfig, AlertEngine
+from ..policy import Policy, default_stoplist, load_inventory
+from ..reporting import build_results, write_json
+from .process_monitor import ProcessMonitor
+
+OUT_DIR = Path("audit_output")
+DASH_DIR = Path("dashboard")
+
+
+class LiveWatcher:
+    """Periodic scanner that fires alerts on new findings."""
+
+    def __init__(
+        self,
+        interval_seconds: int = 300,
+        alert_config: Optional[AlertConfig] = None,
+        output_dir: Optional[Path] = None,
+        dashboard_dir: Optional[Path] = None,
+    ):
+        self.interval = interval_seconds
+        self.alert_engine = AlertEngine(alert_config or AlertConfig())
+        self.output_dir = output_dir or OUT_DIR
+        self.dashboard_dir = dashboard_dir or DASH_DIR
+        self.host = socket.gethostname()
+        self._running = False
+        # Track what we've already seen to detect *new* findings
+        self._seen_keys: set = set()
+
+    # -- Public API ----------------------------------------------------------
+
+    def scan_once(self) -> Dict[str, Any]:
+        """Run a single scan, save results, fire alerts for *new* findings. Returns results dict."""
+        policy = Policy.load()
+        inventory = load_inventory()
+        monitor = ProcessMonitor(stoplist=default_stoplist(policy, inventory))
+        all_findings = monitor.scan()
+        results = build_results(all_findings, company=inventory.get("company", "Unnamed org"))
+
+        # Persist
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        self.dashboard_dir.mkdir(parents=True, exist_ok=True)
+        write_json(results, self.output_dir / "audit_results.json")
+        write_json(results, self.dashboard_dir / "audit_results.json")
+
+        # Determine which findings are brand-new
+        new_findings = []
+        for f in all_findings:
+            key = f"{f.get('tool','')}|{f.get('risk','')}|{f.get('evidence','')[:120]}"
+            if key not in self._seen_keys:
+                self._seen_keys.add(key)
+                new_findings.append(f)
+
+        # Fire alerts only for new
+        if new_findings:
+            self.alert_engine.fire(new_findings, source_host=self.host)
+
+        return results
+
+    def run_forever(self) -> None:
+        """Block and scan on interval until SIGINT/SIGTERM."""
+        self._running = True
+        print(f"[watcher] Live watcher started on {self.host} (interval={self.interval}s)")
+        print(f"[watcher] Press Ctrl+C to stop.")
+
+        def _stop(signum, frame):
+            print("\n[watcher] Stopping…")
+            self._running = False
+
+        signal.signal(signal.SIGINT, _stop)
+        signal.signal(signal.SIGTERM, _stop)
+
+        while self._running:
+            try:
+                ts = datetime.now(timezone.utc).isoformat()
+                results = self.scan_once()
+                s = results.get("summary", {})
+                print(f"[watcher] {ts}  findings={s.get('total_findings',0)} "
+                      f"(high={s.get('high',0)} medium={s.get('medium',0)} low={s.get('low',0)})")
+            except Exception as exc:
+                print(f"[watcher] scan error: {exc}")
+            if self._running:
+                time.sleep(self.interval)
+        print("[watcher] Stopped.")
+
+    def stop(self) -> None:
+        self._running = False

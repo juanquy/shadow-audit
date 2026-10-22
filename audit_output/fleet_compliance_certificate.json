@@ -1,0 +1,328 @@
+{
+  "fleet_attestation": {
+    "title": "Master Fleet ISO/IEC 42001 & NIST AI RMF Compliance Certificate",
+    "company": "Acme Health Technologies",
+    "hosts_audited": [
+      "studio"
+    ],
+    "hosts_count": 1,
+    "generated_at": "2026-10-22T19:05:13.149504+00:00",
+    "status": "NON-COMPLIANT (EVIDENCE OF SHADOW AI DETECTED)",
+    "sha256_fleet_seal": "1a4e8fac0d095b772cdc0b2d5fc6282b6adebe1fcb4be64e31a8341bbbb82222",
+    "aibom_reference": "urn:uuid:87a77f69-ed8e-4116-a2e7-95db05169b68",
+    "license": {
+      "tier": "growth",
+      "seat_limit": 50,
+      "is_valid": true,
+      "status": "Active / Validated"
+    }
+  },
+  "summary": {
+    "total_findings": 8,
+    "high": 3,
+    "medium": 5,
+    "low": 0,
+    "total_components": 8
+  },
+  "aibom": {
+    "bomFormat": "CycloneDX",
+    "specVersion": "1.5",
+    "serialNumber": "urn:uuid:87a77f69-ed8e-4116-a2e7-95db05169b68",
+    "version": 1,
+    "metadata": {
+      "timestamp": "2026-10-22T19:05:13.149504+00:00",
+      "tools": [
+        {
+          "vendor": "ShadowAudit",
+          "name": "shadow-audit-consolidator",
+          "version": "0.3.0"
+        }
+      ],
+      "manufacture": {
+        "name": "Acme Health Technologies"
+      },
+      "properties": [
+        {
+          "name": "fleet:total_hosts_audited",
+          "value": "1"
+        },
+        {
+          "name": "fleet:hosts_list",
+          "value": "studio"
+        }
+      ]
+    },
+    "components": [
+      {
+        "type": "application",
+        "bom-ref": "mcp:claude desktop:preferences",
+        "name": "MCP Server: preferences",
+        "group": "MCP Client (Claude Desktop)",
+        "version": "local",
+        "description": "Command:  ",
+        "properties": [
+          {
+            "name": "mcp:config_path",
+            "value": "/home/juanquy/.config/Claude/claude_desktop_config.json"
+          },
+          {
+            "name": "mcp:env_keys",
+            "value": ""
+          },
+          {
+            "name": "governance:approved",
+            "value": "false"
+          }
+        ]
+      },
+      {
+        "type": "machine-learning-model",
+        "bom-ref": "local-ai:port:ollama-server",
+        "name": "Ollama Server",
+        "group": "Local AI Runtime",
+        "version": "local",
+        "description": "Active listening port 11434 on http://127.0.0.1:11434",
+        "properties": [
+          {
+            "name": "service_type",
+            "value": "port"
+          },
+          {
+            "name": "governance:approved",
+            "value": "false"
+          },
+          {
+            "name": "risk",
+            "value": "high"
+          }
+        ]
+      },
+      {
+        "type": "machine-learning-model",
+        "bom-ref": "local-ai:port:localai-/-llama.cpp-server",
+        "name": "LocalAI / llama.cpp Server",
+        "group": "Local AI Runtime",
+        "version": "local",
+        "description": "Active listening port 8080 on http://127.0.0.1:8080",
+        "properties": [
+          {
+            "name": "service_type",
+            "value": "port"
+          },
+          {
+            "name": "governance:approved",
+            "value": "false"
+          },
+          {
+            "name": "risk",
+            "value": "high"
+          }
+        ]
+      },
+      {
+        "type": "application",
+        "bom-ref": "local-ai:cli:claude-code-cli-agent",
+        "name": "Claude Code CLI Agent",
+        "group": "Local AI Runtime",
+        "version": "local",
+        "description": "Binary installed at: /home/juanquy/.nvm/versions/node/v24.19.0/bin/claude",
+        "properties": [
+          {
+            "name": "service_type",
+            "value": "cli"
+          },
+          {
+            "name": "governance:approved",
+            "value": "false"
+          },
+          {
+            "name": "risk",
+            "value": "medium"
+          }
+        ]
+      },
+      {
+        "type": "application",
+        "bom-ref": "local-ai:cli:codex-cli-tool",
+        "name": "Codex CLI Tool",
+        "group": "Local AI Runtime",
+        "version": "local",
+        "description": "Binary installed at: /usr/local/bin/codex",
+        "properties": [
+          {
+            "name": "service_type",
+            "value": "cli"
+          },
+          {
+            "name": "governance:approved",
+            "value": "false"
+          },
+          {
+            "name": "risk",
+            "value": "medium"
+          }
+        ]
+      },
+      {
+        "type": "application",
+        "bom-ref": "local-ai:cli:ollama-cli-/-daemon",
+        "name": "Ollama CLI / Daemon",
+        "group": "Local AI Runtime",
+        "version": "local",
+        "description": "Binary installed at: /usr/local/bin/ollama",
+        "properties": [
+          {
+            "name": "service_type",
+            "value": "cli"
+          },
+          {
+            "name": "governance:approved",
+            "value": "false"
+          },
+          {
+            "name": "risk",
+            "value": "medium"
+          }
+        ]
+      },
+      {
+        "type": "machine-learning-model",
+        "bom-ref": "local-ai:cache:hugging-face-model-hub-cache",
+        "name": "Hugging Face Model Hub Cache",
+        "group": "Local AI Runtime",
+        "version": "local",
+        "description": "Model repository detected at: /home/juanquy/.cache/huggingface/hub",
+        "properties": [
+          {
+            "name": "service_type",
+            "value": "cache"
+          },
+          {
+            "name": "governance:approved",
+            "value": "false"
+          },
+          {
+            "name": "risk",
+            "value": "medium"
+          }
+        ]
+      },
+      {
+        "type": "application",
+        "bom-ref": "extension:google chrome:ejcfepkfckglbgocfkanmcdngdijcgld",
+        "name": "Browser AI: ChatGPT search",
+        "group": "Google Chrome Extension",
+        "version": "1.11",
+        "description": "Extension ID: ejcfepkfckglbgocfkanmcdngdijcgld",
+        "properties": [
+          {
+            "name": "extension:path",
+            "value": "/home/juanquy/.config/google-chrome/Default/Extensions/ejcfepkfckglbgocfkanmcdngdijcgld"
+          },
+          {
+            "name": "governance:known_ai",
+            "value": "true"
+          }
+        ]
+      }
+    ]
+  },
+  "findings": [
+    {
+      "host": "studio",
+      "tool": "MCP: preferences (Claude Desktop)",
+      "risk": "medium",
+      "rule_id": "MCP-UNAPPROVED-SERVER",
+      "evidence": "MCP server 'preferences' configured in Claude Desktop is not in company approved list.",
+      "framework_controls": {
+        "iso_42001": "A.4.2 (AI System & Tooling Inventory)",
+        "nist_ai_rmf": "MAP 1.1 (Categorization of AI systems in use)",
+        "soc2": "CC6.6 (Authorization of system software and plugins)"
+      }
+    },
+    {
+      "host": "studio",
+      "tool": "Ollama Server",
+      "risk": "high",
+      "rule_id": "LOCAL-AI-PORT",
+      "evidence": "Active listening port 11434 on http://127.0.0.1:11434",
+      "framework_controls": {
+        "iso_42001": "A.4.2 (AI System Inventory - Local Inference)",
+        "nist_ai_rmf": "MAP 1.1 (Tracking active model deployment runtimes)",
+        "soc2": "CC6.6 (Unauthorized network services listening on endpoint)"
+      }
+    },
+    {
+      "host": "studio",
+      "tool": "LocalAI / llama.cpp Server",
+      "risk": "high",
+      "rule_id": "LOCAL-AI-PORT",
+      "evidence": "Active listening port 8080 on http://127.0.0.1:8080",
+      "framework_controls": {
+        "iso_42001": "A.4.2 (AI System Inventory - Local Inference)",
+        "nist_ai_rmf": "MAP 1.1 (Tracking active model deployment runtimes)",
+        "soc2": "CC6.6 (Unauthorized network services listening on endpoint)"
+      }
+    },
+    {
+      "host": "studio",
+      "tool": "Claude Code CLI Agent",
+      "risk": "medium",
+      "rule_id": "LOCAL-AI-CLI",
+      "evidence": "Binary installed at: /home/juanquy/.nvm/versions/node/v24.19.0/bin/claude",
+      "framework_controls": {
+        "iso_42001": "A.4.2 (AI Agent tooling inventory)",
+        "nist_ai_rmf": "MAP 1.1 (Agentic execution frameworks)",
+        "soc2": "CC6.6 (Endpoint software inventory)"
+      }
+    },
+    {
+      "host": "studio",
+      "tool": "Codex CLI Tool",
+      "risk": "medium",
+      "rule_id": "LOCAL-AI-CLI",
+      "evidence": "Binary installed at: /usr/local/bin/codex",
+      "framework_controls": {
+        "iso_42001": "A.4.2 (AI Agent tooling inventory)",
+        "nist_ai_rmf": "MAP 1.1 (Agentic execution frameworks)",
+        "soc2": "CC6.6 (Endpoint software inventory)"
+      }
+    },
+    {
+      "host": "studio",
+      "tool": "Ollama CLI / Daemon",
+      "risk": "medium",
+      "rule_id": "LOCAL-AI-CLI",
+      "evidence": "Binary installed at: /usr/local/bin/ollama",
+      "framework_controls": {
+        "iso_42001": "A.4.2 (AI Agent tooling inventory)",
+        "nist_ai_rmf": "MAP 1.1 (Agentic execution frameworks)",
+        "soc2": "CC6.6 (Endpoint software inventory)"
+      }
+    },
+    {
+      "host": "studio",
+      "tool": "Hugging Face Model Hub Cache",
+      "risk": "medium",
+      "rule_id": "LOCAL-AI-CACHE",
+      "evidence": "Model repository detected at: /home/juanquy/.cache/huggingface/hub",
+      "framework_controls": {
+        "iso_42001": "A.4.2 (Unapproved AI tool discovery)",
+        "nist_ai_rmf": "MAP 1.1 (General AI system mapping)",
+        "soc2": "CC6.6 (Unapproved software runtime)"
+      }
+    },
+    {
+      "host": "studio",
+      "tool": "Extension: ChatGPT search",
+      "risk": "high",
+      "rule_id": "EXT-SHADOW-AI-BROWSER",
+      "evidence": "Google Chrome extension installed (id=ejcfepkfckglbgocfkanmcdngdijcgld, version=1.11)",
+      "framework_controls": {
+        "iso_42001": "A.6.2.6 (Data leakage prevention in AI interfaces)",
+        "nist_ai_rmf": "GOVERN 1.2 (Shadow AI governance)",
+        "soc2": "CC6.1 (Data exfiltration prevention)"
+      }
+    }
+  ]
+}

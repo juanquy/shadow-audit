@@ -1,0 +1,123 @@
+{
+  "attestation": {
+    "title": "ISO/IEC 42001 & NIST AI RMF Endpoint Compliance Attestation",
+    "company": "Acme Studio (change me)",
+    "audited_host": "studio",
+    "generated_at": "2026-10-22T19:05:05.585106+00:00",
+    "status": "NON-COMPLIANT (EVIDENCE OF SHADOW AI DETECTED)",
+    "sha256_evidence_seal": "9a60ae2e2a6048c727de1ecbdb919397d4bd7188bbf4994f71d91818ab75a087",
+    "aibom_reference": "urn:uuid:3413a5c8-c87e-4538-bc13-16024143b994"
+  },
+  "framework_summary": {
+    "iso_42001": {
+      "passed": false,
+      "violations": 8
+    },
+    "nist_ai_rmf": {
+      "passed": false,
+      "violations": 8
+    },
+    "soc2": {
+      "passed": false,
+      "violations": 8
+    }
+  },
+  "controls_evaluated": [
+    "ISO/IEC 42001:2023 Annex A.4.2 (AI System Inventory)",
+    "ISO/IEC 42001:2023 Annex A.6.2.6 (Data Governance & Secrets)",
+    "ISO/IEC 42001:2023 Annex A.7 (Third-Party AI & Supply Chain)",
+    "ISO/IEC 42001:2023 Annex A.9 (Operational Security for AI Agents)",
+    "NIST AI RMF 1.0 MAP 1.1 / MAP 1.5",
+    "SOC 2 Type II CC6.1 & CC6.6"
+  ],
+  "findings": [
+    {
+      "tool": "MCP: preferences (Claude Desktop)",
+      "risk": "medium",
+      "rule_id": "MCP-UNAPPROVED-SERVER",
+      "evidence": "MCP server 'preferences' configured in Claude Desktop is not in company approved list.",
+      "framework_controls": {
+        "iso_42001": "A.4.2 (AI System & Tooling Inventory)",
+        "nist_ai_rmf": "MAP 1.1 (Categorization of AI systems in use)",
+        "soc2": "CC6.6 (Authorization of system software and plugins)"
+      }
+    },
+    {
+      "tool": "Ollama Server",
+      "risk": "high",
+      "rule_id": "LOCAL-AI-PORT",
+      "evidence": "Active listening port 11434 on http://127.0.0.1:11434",
+      "framework_controls": {
+        "iso_42001": "A.4.2 (AI System Inventory - Local Inference)",
+        "nist_ai_rmf": "MAP 1.1 (Tracking active model deployment runtimes)",
+        "soc2": "CC6.6 (Unauthorized network services listening on endpoint)"
+      }
+    },
+    {
+      "tool": "LocalAI / llama.cpp Server",
+      "risk": "high",
+      "rule_id": "LOCAL-AI-PORT",
+      "evidence": "Active listening port 8080 on http://127.0.0.1:8080",
+      "framework_controls": {
+        "iso_42001": "A.4.2 (AI System Inventory - Local Inference)",
+        "nist_ai_rmf": "MAP 1.1 (Tracking active model deployment runtimes)",
+        "soc2": "CC6.6 (Unauthorized network services listening on endpoint)"
+      }
+    },
+    {
+      "tool": "Claude Code CLI Agent",
+      "risk": "medium",
+      "rule_id": "LOCAL-AI-CLI",
+      "evidence": "Binary installed at: /home/juanquy/.nvm/versions/node/v24.19.0/bin/claude",
+      "framework_controls": {
+        "iso_42001": "A.4.2 (AI Agent tooling inventory)",
+        "nist_ai_rmf": "MAP 1.1 (Agentic execution frameworks)",
+        "soc2": "CC6.6 (Endpoint software inventory)"
+      }
+    },
+    {
+      "tool": "Codex CLI Tool",
+      "risk": "medium",
+      "rule_id": "LOCAL-AI-CLI",
+      "evidence": "Binary installed at: /usr/local/bin/codex",
+      "framework_controls": {
+        "iso_42001": "A.4.2 (AI Agent tooling inventory)",
+        "nist_ai_rmf": "MAP 1.1 (Agentic execution frameworks)",
+        "soc2": "CC6.6 (Endpoint software inventory)"
+      }
+    },
+    {
+      "tool": "Ollama CLI / Daemon",
+      "risk": "medium",
+      "rule_id": "LOCAL-AI-CLI",
+      "evidence": "Binary installed at: /usr/local/bin/ollama",
+      "framework_controls": {
+        "iso_42001": "A.4.2 (AI Agent tooling inventory)",
+        "nist_ai_rmf": "MAP 1.1 (Agentic execution frameworks)",
+        "soc2": "CC6.6 (Endpoint software inventory)"
+      }
+    },
+    {
+      "tool": "Hugging Face Model Hub Cache",
+      "risk": "medium",
+      "rule_id": "LOCAL-AI-CACHE",
+      "evidence": "Model repository detected at: /home/juanquy/.cache/huggingface/hub",
+      "framework_controls": {
+        "iso_42001": "A.4.2 (Unapproved AI tool discovery)",
+        "nist_ai_rmf": "MAP 1.1 (General AI system mapping)",
+        "soc2": "CC6.6 (Unapproved software runtime)"
+      }
+    },
+    {
+      "tool": "Extension: ChatGPT search",
+      "risk": "high",
+      "rule_id": "EXT-SHADOW-AI-BROWSER",
+      "evidence": "Google Chrome extension installed (id=ejcfepkfckglbgocfkanmcdngdijcgld, version=1.11)",
+      "framework_controls": {
+        "iso_42001": "A.6.2.6 (Data leakage prevention in AI interfaces)",
+        "nist_ai_rmf": "GOVERN 1.2 (Shadow AI governance)",
+        "soc2": "CC6.1 (Data exfiltration prevention)"
+      }
+    }
+  ]
+}

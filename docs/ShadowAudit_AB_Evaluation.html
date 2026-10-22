@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ShadowAudit — Combined A+B Product Evaluation</title>
+<style>
+  @page { size: Letter; margin: 18mm 16mm 18mm 16mm; }
+  body { font-family: "Helvetica Neue", Arial, sans-serif; color: #1d2330; font-size: 10.5pt; line-height: 1.45; }
+  h1 { font-size: 22pt; margin: 0 0 4px; color: #0f1a33; }
+  h2 { font-size: 14pt; color: #0f1a33; border-bottom: 2px solid #2f6fed; padding-bottom: 3px; margin-top: 22px; }
+  h3 { font-size: 11.5pt; color: #24324f; margin: 14px 0 4px; }
+  .sub { color: #5a6478; font-size: 10pt; margin-bottom: 14px; }
+  .meta { font-size: 9pt; color: #5a6478; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 10px; font-size: 9.3pt; }
+  th, td { border: 1px solid #d5dae3; padding: 5px 7px; text-align: left; vertical-align: top; }
+  th { background: #eef2fa; color: #24324f; }
+  .box { border-left: 4px solid #2f6fed; background: #f3f6fd; padding: 8px 12px; margin: 10px 0; }
+  .warn { border-left: 4px solid #d98a00; background: #fff7e8; padding: 8px 12px; margin: 10px 0; }
+  .risk { border-left: 4px solid #c93b3b; background: #fdf0f0; padding: 8px 12px; margin: 10px 0; }
+  .ok { color: #1f7a44; font-weight: bold; }
+  .no { color: #c93b3b; font-weight: bold; }
+  .mid { color: #b07000; font-weight: bold; }
+  ul { margin: 4px 0 8px 18px; padding: 0; }
+  li { margin: 2px 0; }
+  code { font-family: Menlo, Consolas, monospace; font-size: 9pt; background: #f1f3f7; padding: 0 3px; border-radius: 3px; }
+  .pb { page-break-before: always; }
+  .small { font-size: 8.6pt; color: #5a6478; }
+</style>
+</head>
+<body>
+
+<h1>ShadowAudit — Combined A+B Product Evaluation</h1>
+<div class="sub">Endpoint AI-agent &amp; MCP auditing (A) + signed ISO 42001 / AI-BOM compliance evidence (B)</div>
+<div class="meta">Prepared for: Ariel &nbsp;|&nbsp; Prepared by: Juan (with AI-assisted market research) &nbsp;|&nbsp; Date: October 22, 2026</div>
+
+<div class="box">
+<b>Bottom line.</b> The combined A+B product has a <b>real, differentiated niche</b>, but it is <b>not an empty market</b>.
+Every individual piece already exists somewhere (MCP scanners, shadow-AI discovery, ISO 42001 templates in GRC tools).
+The opportunity is the <i>bridge</i>: turning what is actually running on developer laptops into auditor-ready evidence for
+small and mid-size companies. <b>Recommendation: do not invest in a full build yet.</b> Spend 3–4 weeks and near-zero cash
+validating demand with 10–15 target buyers first (plan in Section 7).
+</div>
+
+<h2>1. The problem</h2>
+<p>Engineering teams now run AI on their own laptops in ways that cloud and SaaS security tools cannot see:</p>
+<ul>
+  <li><b>MCP servers</b> configured in files like <code>~/.cursor/mcp.json</code> or <code>claude_desktop_config.json</code>, often with plaintext tokens, unpinned <code>npx -y</code> packages, or database/filesystem write access.</li>
+  <li><b>Local LLM runtimes</b> (Ollama on port 11434, LM Studio on 1234) and <b>CLI coding agents</b> (Claude Code, Codex CLI, Aider, Goose, OpenClaw).</li>
+  <li><b>AI browser extensions</b> with access to every page the developer opens.</li>
+  <li><b>Personal API keys</b> (<code>OPENAI_API_KEY</code>, <code>ANTHROPIC_API_KEY</code>) in shell profiles and <code>.env</code> files.</li>
+</ul>
+<p>At the same time, enterprise customers increasingly ask vendors, in security questionnaires and ISO/IEC 42001 or SOC 2 audits,
+for an <b>inventory of AI systems in use and evidence of controls</b>. Today most small companies answer with a hand-filled spreadsheet.</p>
+
+<h2>2. The proposed product</h2>
+<table>
+  <tr><th style="width:28%">Capability</th><th>What it does</th></tr>
+  <tr><td>MCP config auditing</td><td>Parses known MCP config locations for Cursor, Claude Desktop, Windsurf, VS Code. Flags plaintext secrets, unpinned packages, risky capabilities (shell, filesystem write, database).</td></tr>
+  <tr><td>Local LLM &amp; agent discovery</td><td>Detects listening AI ports, installed AI apps and CLI agent binaries on macOS, Windows and Linux.</td></tr>
+  <tr><td>Browser extension scanning</td><td>Reads Chrome/Edge/Brave extension folders on disk and matches against a catalog of AI extensions, with no browser plug-in to install.</td></tr>
+  <tr><td>Policy diff</td><td>Compares findings against the company's approved-tools policy (the existing <code>policy.yaml</code> concept).</td></tr>
+  <tr><td>AI-BOM</td><td>Outputs a machine-readable AI Bill of Materials (CycloneDX ML-BOM style).</td></tr>
+  <tr><td>Signed compliance report</td><td>Maps each check to ISO 42001 Annex A, NIST AI RMF and SOC 2 controls. Produces a PDF + JSON evidence pack with a SHA-256 hash / signature so auditors can verify it was not edited.</td></tr>
+</table>
+<p><b>Starting point:</b> the current <code>shadow-audit</code> repo is a Python MVP (process scanner, alerts, dashboard). It has known bugs and
+its process-name matching cannot see browser-based tools. It is a useful prototype but roughly <b>80–90% of the A+B product is new work</b>.</p>
+
+<h2>3. Who buys it</h2>
+<ul>
+  <li><b>Primary:</b> CTOs / heads of engineering at 20–500 person software companies that are selling to enterprises and being asked AI-governance questions.</li>
+  <li><b>Channel:</b> vCISOs, MSPs and compliance consultants who run AI-readiness assessments for many small clients and need a fast, portable tool and a professional report.</li>
+  <li><b>Why they pay:</b> compliance unblocks revenue (a stalled enterprise deal or a pending audit). That makes it a "painkiller," not a "nice to have."</li>
+</ul>
+
+<h2 class="pb">4. Competitive landscape (honest view)</h2>
+<div class="warn"><b>Important correction.</b> An earlier internal summary described the combined A+B space as having "~1–2 indirect competitors." After further research, that was too optimistic. Several companies cover large parts of A+B, as shown below.</div>
+
+<table>
+  <tr><th style="width:22%">Competitor</th><th style="width:16%">Type</th><th>Overlap with A+B</th><th style="width:12%">Threat</th></tr>
+  <tr><td><b>Strac (Strac Comply)</b></td><td>DLP + GRC</td><td>Shadow-AI discovery bundled with SOC 2 / AI-compliance evidence. Closest to the "B" half plus discovery. Mostly browser/SaaS, less developer-endpoint depth.</td><td class="no">High</td></tr>
+  <tr><td><b>Backslash Security</b></td><td>Dev-endpoint AppSec</td><td>Discovers and governs MCP servers and AI coding agents on developer workstations. Closest to the "A" half. Enterprise focus, not a compliance-report product.</td><td class="no">High</td></tr>
+  <tr><td><b>Snyk (via Invariant Labs, <code>mcp-scan</code>)</b></td><td>Dev security</td><td>Free MCP config / tool-poisoning scanner, with a large developer distribution channel.</td><td class="mid">Medium</td></tr>
+  <tr><td><b>Checkmarx AI-BOM</b></td><td>AppSec</td><td>Generates AI-BOMs from repositories (code side, not laptops).</td><td class="mid">Medium</td></tr>
+  <tr><td><b>Vanta, Drata, Sprinto, Scrut, Secureframe</b></td><td>GRC platforms</td><td>Already ship ISO 42001 / NIST AI RMF templates. Lack laptop-level AI discovery today, but could add it or partner with someone.</td><td class="mid">Medium (also potential partners)</td></tr>
+  <tr><td><b>Harmonic, Nightfall, Cyberhaven, Push, LayerX</b></td><td>Shadow-AI / DLP</td><td>Strong browser and desktop shadow-AI discovery. Not focused on MCP or compliance packaging.</td><td class="mid">Medium</td></tr>
+  <tr><td><b>Credo AI, Holistic AI</b></td><td>AI governance</td><td>Enterprise AI inventories and EU AI Act workflows. Expensive, top-down, not endpoint-based.</td><td>Low</td></tr>
+  <tr><td>Open source: <code>AI-Detector</code>, <code>Claw-Hunter</code>, <code>AgentSonar</code>, <code>mcp-audit</code>, <code>shadow-ai-guard</code></td><td>Free tools</td><td>Free endpoint scripts covering much of the "A" discovery. Sets a price ceiling of $0 for discovery alone.</td><td class="no">High for discovery-only</td></tr>
+</table>
+<p class="small">Funding and acquisition figures referenced in earlier research (e.g., Harmonic ~$76M raised; SentinelOne's acquisition of Prompt Security) came from web-search summaries and have not been independently verified.</p>
+
+<h3>Where the gap still is</h3>
+<ul>
+  <li>No product found that is <b>laptop-level (MCP, local LLMs, CLI agents, extensions) + compliance-evidence-first + priced for small companies</b>, all in one.</li>
+  <li>GRC platforms collect evidence from cloud APIs. They do not look inside developer machines.</li>
+  <li>Developer-security tools find issues but do not produce auditor-ready, framework-mapped, signed reports.</li>
+</ul>
+
+<h2>5. Why it could win</h2>
+<ol>
+  <li><b>Budget pull from compliance:</b> buyers pay to close deals and pass audits, not just to "see shadow AI."</li>
+  <li><b>Partner, don't fight:</b> export evidence into Vanta/Drata instead of building a GRC platform.</li>
+  <li><b>Consultant channel:</b> one vCISO can bring 10–30 client companies.</li>
+  <li><b>Fast-moving target:</b> new agents and MCP config formats appear monthly. A well-maintained detection catalog is a real (if modest) moat.</li>
+</ol>
+
+<h2>6. Why it could fail (key risks)</h2>
+<div class="risk">
+<ul>
+  <li><b>Platform absorption:</b> Vanta/Drata could add a lightweight endpoint agent, or Strac/Backslash could move down-market. This is the biggest risk.</li>
+  <li><b>Open-source floor:</b> discovery alone is free. Value must come from reporting, mapping, signing, and the catalog.</li>
+  <li><b>Auditor acceptance is unproven:</b> a self-run, signed report may not be accepted as evidence without auditor buy-in.</li>
+  <li><b>Endpoint access friction:</b> running scanners on employee laptops needs MDM deployment and employee-privacy review (especially in the EU).</li>
+  <li><b>Small-company budgets:</b> realistic price is probably $2k–$10k/year per company. That needs volume or the consultant channel.</li>
+</ul>
+</div>
+
+<h2 class="pb">7. Recommended low-cost validation (before spending money)</h2>
+<table>
+  <tr><th style="width:16%">Week</th><th>Action</th><th style="width:30%">Pass signal</th></tr>
+  <tr><td>1</td><td>Interview 10–15 CTOs and 5 vCISOs/compliance consultants. Ask: "Have you been asked for an AI inventory in an audit or questionnaire? How did you answer?"</td><td>At least 50% say yes and describe manual pain.</td></tr>
+  <tr><td>1–2</td><td>Talk to 2–3 ISO 42001 / SOC 2 auditors: would they accept a signed endpoint AI-BOM report as evidence?</td><td>At least 2 say yes, or explain what would make it acceptable.</td></tr>
+  <tr><td>2–3</td><td>Build a thin prototype: MCP config + local LLM + extension scan, producing one sample PDF report. (Re-uses part of the existing repo.)</td><td>Runs on macOS + Windows in under 2 minutes.</td></tr>
+  <tr><td>3–4</td><td>Offer paid pilots to consultants ($500–$1,000 per assessment).</td><td>3 or more paid pilots or signed letters of intent.</td></tr>
+</table>
+<div class="box"><b>Decision rule:</b> if the pass signals are not met by week 4, stop. Total cost should be mostly time, with cash spend under about $500.</div>
+
+<h2>8. Summary scorecard</h2>
+<table>
+  <tr><th>Criterion</th><th>Assessment</th></tr>
+  <tr><td>Problem is real and growing</td><td class="ok">Yes</td></tr>
+  <tr><td>Clear buyer with budget</td><td class="mid">Likely (compliance-driven), needs validation</td></tr>
+  <tr><td>Market is free of competitors</td><td class="no">No: strong adjacent players exist</td></tr>
+  <tr><td>Differentiated niche exists</td><td class="ok">Yes: laptop-level evidence for small companies</td></tr>
+  <tr><td>Defensibility</td><td class="mid">Moderate: catalog, mappings, channel relationships</td></tr>
+  <tr><td>Recommendation</td><td><b>Validate first (4 weeks, minimal spend), then decide.</b></td></tr>
+</table>
+
+<p class="small">Methodology: competitor information was gathered through web searches on October 22, 2026. Product capabilities are as described by vendors' public material and third-party summaries, and should be confirmed directly before any investment decision.</p>
+
+</body>
+</html>

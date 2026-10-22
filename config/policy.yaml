@@ -1,0 +1,44 @@
+# Tools IT explicitly approves. Anything AI-looking NOT here is a finding.
+approved:
+  - name: ChatGPT Enterprise
+    process_words: ["chatgpt enterprise"]
+    urls: ["chatgpt.com", "openai.com"]
+    risk: low
+    note: Managed enterprise plan
+  - name: GitHub Copilot (company license)
+    process_words: ["copilot"]
+    urls: ["github.com/copilot"]
+    risk: low
+    note: Company license
+
+# Consumer AI tools frequently used without approval.
+unapproved_ai:
+  - name: ChatGPT (consumer)
+    process_words: ["chatgpt", "openai"]
+    urls: ["chat.openai.com"]
+    risk: high
+    note: Personal account — possible data exfiltration
+  - name: Claude / Anthropic
+    process_words: ["claude", "anthropic"]
+    urls: ["claude.ai"]
+    risk: high
+  - name: Gemini (consumer)
+    process_words: ["gemini"]
+    urls: ["gemini.google.com"]
+    risk: medium
+  - name: Perplexity
+    process_words: ["perplexity"]
+    urls: ["perplexity.ai"]
+    risk: medium
+  - name: AI coding IDEs/agents
+    process_words: ["cursor", "bolt.new", "lovable", "v0.dev", "windsurf"]
+    urls: ["cursor.com", "bolt.new"]
+    risk: high
+
+# Passive hostname/DNS endpoints to watch (used by the network monitor later).
+watch_endpoints:
+  - "api.openai.com"
+  - "api.anthropic.com"
+  - "claude.ai"
+  - "gemini.google.com"
+  - "generativelanguage.googleapis.com"
