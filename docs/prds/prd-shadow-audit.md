@@ -117,11 +117,12 @@ ShadowAudit audits developer workstations directly, synthesizes a standardized C
 - **FR-LOCAL-03 [Model Cache Detection]**: The engine MUST inspect user home directories for downloaded model weights repositories (`~/.ollama/models`, `~/.cache/lm-studio`, `~/.cache/huggingface/hub`), generating finding `LOCAL-AI-CACHE` (Risk: LOW/MEDIUM).
 
 ### 4.3 Browser Extension & Environment Key Auditor (FR-EXT)
-- **FR-EXT-01 [Zero-Plugin Browser Inspection]**: The engine MUST inspect local user profiles on disk for Google Chrome, Chromium, Brave, and Microsoft Edge. It MUST parse `manifest.json` files and match extension IDs/metadata against a curated catalog of Shadow AI extensions (Monica, ChatGPT for Google, MaxAI, Perplexity, Harpa AI, Merlin) without requiring an in-browser plugin.
+- **FR-EXT-01 [Zero-Plugin Browser Inspection]**: The engine MUST inspect local user profiles on disk for Google Chrome, Chromium, Brave, and Microsoft Edge. It MUST parse `manifest.json` files and match extension IDs/metadata against a curated catalog of Shadow AI extensions (Monica, ChatGPT for Google, MaxAI, Perplexity, Harpa AI, Merlin) without requiring an in-browser plugin. If OS-level privacy protections (such as macOS TCC without Full Disk Access) prevent reading specific profile directories, the engine MUST degrade gracefully, logging a non-fatal warning without halting the audit pass.
 - **FR-EXT-02 [Exposed API Key Scan]**: The engine MUST audit active system environment variables for unprotected provider keys (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, etc.), generating finding `ENV-AI-API-KEY` (Risk: HIGH).
 
-### 4.4 Process Table Scanner (FR-PROC)
+### 4.4 Process Table Scanner & Fault Tolerance (FR-PROC)
 - **FR-PROC-01 [Metadata-Aware Process Matching]**: The engine MUST inspect running processes (using `psutil` with native fallback) and match against unapproved AI tools, pulling severity and rationale directly from `Policy` definitions.
+- **FR-CORE-ERR [Fault Tolerant Execution]**: The engine MUST emit non-fatal diagnostic warnings when encountering unparseable JSON files, locked socket ports, or restricted directories, guaranteeing that the audit pass completes and processes all readable surfaces.
 
 ---
 
