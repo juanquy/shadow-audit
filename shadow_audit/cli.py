@@ -9,6 +9,7 @@ Provides:
 - notify: Dispatch alerts for previous findings
 - report: Render human-readable summary
 - generate: Produce tailored watcher module
+- disposition: Record and review analyst verdicts on findings
 """
 from __future__ import annotations
 
@@ -27,6 +28,13 @@ from .monitors.local_ai_monitor import LocalAIMonitor
 from .monitors.mcp_monitor import MCPMonitor
 from .monitors.process_monitor import ProcessMonitor
 from .policy import Policy, default_stoplist, load_inventory
+from .disposition import (
+    DEFAULT_STORE,
+    VERDICTS,
+    Disposition,
+    DispositionStore,
+    finding_fingerprint,
+)
 from .reporting import build_results, render_report, write_csv, write_json
 
 OUT_DIR = Path("audit_output")
@@ -263,6 +271,110 @@ def cmd_consolidate(args: argparse.Namespace) -> None:
     print(f"  - {md_path}")
 
 
+def _load_last_audit() -> Dict[str, Any]:
+    path = OUT_DIR / "audit_results.json"
+    if not path.exists():
+        print("No audit found. Run `shadow_audit audit` first.", file=sys.stderr)
+        raise SystemExit(1)
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _audit_host(results: Dict[str, Any]) -> str:
+    return str(results.get("host") or socket.gethostname())
+
+
+def cmd_disposition(args: argparse.Namespace) -> None:
+    """Record and review analyst verdicts on findings.
+
+    The store is deliberately separate from the compliance artifacts: a disposition can
+    never alter the AI-BOM or the SHA-256 evidence seal.
+    """
+    store = DispositionStore(getattr(args, "store", None) or DEFAULT_STORE)
+    action = args.disposition_cmd
+
+    if action == "list":
+        results = _load_last_audit()
+        host = _audit_host(results)
+        current = store.latest()
+        findings = results.get("findings", []) or []
+        if not findings:
+            print("No findings in the last audit.")
+            return
+        print(f"{'FINGERPRINT':<18} {'RISK':<8} {'VERDICT':<16} TOOL")
+        print("-" * 88)
+        for f in findings:
+            fp = finding_fingerprint(f, host)
+            d = current.get(fp)
+            verdict = d.verdict if d else "-- pending --"
+            if args.pending_only and d:
+                continue
+            print(f"{fp:<18} {str(f.get('risk','?')):<8} {verdict:<16} {f.get('tool','?')}")
+        return
+
+    if action == "set":
+        results = _load_last_audit()
+        host = _audit_host(results)
+        match = None
+        for f in results.get("findings", []) or []:
+            if finding_fingerprint(f, host) == args.fingerprint:
+                match = f
+                break
+        if match is None:
+            print(
+                f"Fingerprint {args.fingerprint} not present in the last audit. "
+                "Run `shadow_audit disposition list` to see valid values.",
+                file=sys.stderr,
+            )
+            raise SystemExit(1)
+        d = store.append(
+            Disposition(
+                fingerprint=args.fingerprint,
+                verdict=args.verdict,
+                analyst=args.analyst,
+                rationale=args.rationale or "",
+                host=host,
+                category=str(match.get("category", "")),
+                rule_id=str(match.get("rule_id", "")),
+                tool=str(match.get("tool", "")),
+                rule_risk=str(match.get("risk", "")),
+                evidence=str(match.get("evidence", "")),
+            )
+        )
+        flag = " (disagrees with rule severity)" if d.disagrees_with_rule else ""
+        print(f"Recorded {d.verdict} for {d.fingerprint} by {d.analyst}{flag}")
+        print(f"Store: {store.path}")
+        return
+
+    if action == "stats":
+        st = store.stats()
+        print("=== Disposition statistics ===")
+        print(f"  Records (incl. history): {st['total_records']}")
+        print(f"  Unique findings:         {st['unique_findings']}")
+        for verdict, n in st["by_verdict"].items():
+            print(f"    {verdict:<16} {n}")
+        rate = st["disagreement_rate"]
+        shown = "n/a" if rate is None else f"{rate:.1%}"
+        print(f"  Decided:                 {st['decided']}")
+        print(f"  Analyst/rule disagreement: {st['disagreements']} ({shown})")
+        print()
+        print(f"  {st['interpretation']}")
+        return
+
+    if action == "export":
+        results = _load_last_audit()
+        results.setdefault("host", _audit_host(results))
+        rows = store.export_training_rows([results])
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with out.open("w", encoding="utf-8") as fh:
+            for row in rows:
+                fh.write(json.dumps(row, sort_keys=True) + "\n")
+        print(f"Exported {len(rows)} labelled row(s) -> {out}")
+        if not rows:
+            print("  (no host had a decided disposition; nothing to label yet)")
+        return
+
+
 def cmd_license(args: argparse.Namespace) -> None:
     """Generate or inspect an offline license key."""
     if args.action == "create":
@@ -304,6 +416,28 @@ def build_parser() -> argparse.ArgumentParser:
     c.set_defaults(func=cmd_consolidate)
 
     # license (keygen and verifier)
+    disp = sub.add_parser(
+        "disposition",
+        help="Record and review analyst verdicts on findings (never affects the evidence seal)",
+    )
+    disp.add_argument("--store", default=None, help=f"Disposition store path (default: {DEFAULT_STORE})")
+    disp_sub = disp.add_subparsers(dest="disposition_cmd", required=True)
+
+    dl = disp_sub.add_parser("list", help="List findings from the last audit with their current verdict")
+    dl.add_argument("--pending-only", action="store_true", help="Show only findings with no verdict yet")
+
+    ds = disp_sub.add_parser("set", help="Record an analyst verdict for a finding")
+    ds.add_argument("--fingerprint", required=True, help="Finding fingerprint (see `disposition list`)")
+    ds.add_argument("--verdict", required=True, choices=list(VERDICTS))
+    ds.add_argument("--analyst", required=True, help="Who decided (required: unattributed decisions are not evidence)")
+    ds.add_argument("--rationale", default="", help="Why")
+
+    disp_sub.add_parser("stats", help="Verdict counts and the analyst/rule disagreement rate")
+
+    de = disp_sub.add_parser("export", help="Export labelled rows for later model training")
+    de.add_argument("--out", default="audit_output/disposition_training.jsonl")
+    disp.set_defaults(func=cmd_disposition)
+
     lic = sub.add_parser("license", help="Create or verify offline airgapped license keys")
     lic_sub = lic.add_subparsers(dest="action", required=True)
     
