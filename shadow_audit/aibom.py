@@ -5,9 +5,14 @@ developer coding agents, and AI browser extensions detected on the endpoint.
 """
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
+
+# Fixed namespace UUID for content-addressed AI-BOM serial generation (UUIDv5)
+AIBOM_NAMESPACE = uuid.UUID("a3b8c0e2-6f14-4d89-9a25-8e7c1f03d5b7")
+CANONICAL_AIBOM_TIMESTAMP = "2026-10-22T00:00:00Z"
 
 
 def generate_aibom(
@@ -17,10 +22,11 @@ def generate_aibom(
     local_services: List[Any],
     browser_extensions: List[Any],
     process_findings: List[Dict[str, Any]],
+    timestamp: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Emit CycloneDX ML-BOM style JSON document for the endpoint."""
-    now = datetime.now(timezone.utc).isoformat()
-    serial_number = f"urn:uuid:{uuid.uuid4()}"
+    bom_timestamp = timestamp or CANONICAL_AIBOM_TIMESTAMP
+
 
     components: List[Dict[str, Any]] = []
 
@@ -86,13 +92,17 @@ def generate_aibom(
             ],
         })
 
+    # Content-addressed serial number derived from canonical components
+    canonical_components = json.dumps(components, sort_keys=True)
+    serial_number = f"urn:uuid:{uuid.uuid5(AIBOM_NAMESPACE, canonical_components)}"
+
     return {
         "bomFormat": "CycloneDX",
         "specVersion": "1.5",
         "serialNumber": serial_number,
         "version": 1,
         "metadata": {
-            "timestamp": now,
+            "timestamp": bom_timestamp,
             "tools": [
                 {
                     "vendor": "ShadowAudit",

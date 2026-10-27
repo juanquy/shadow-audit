@@ -1,10 +1,11 @@
 # ISO/IEC 42001 & NIST AI RMF Endpoint Compliance Attestation
 **Organization:** Acme Studio (change me)  
 **Audited Host:** `studio`  
-**Audit Timestamp:** 2026-10-22T19:05:05.585106+00:00  
+**Audit Timestamp:** 2026-10-27T22:13:34.670734+00:00  
+**Seal Version:** 2  
 **Compliance Posture:** ⚠️ **NON-COMPLIANT (EVIDENCE OF SHADOW AI DETECTED)**  
-**AI-BOM Serial Number:** `urn:uuid:3413a5c8-c87e-4538-bc13-16024143b994`  
-**Cryptographic SHA-256 Seal:** `9a60ae2e2a6048c727de1ecbdb919397d4bd7188bbf4994f71d91818ab75a087`  
+**AI-BOM Serial Number:** `urn:uuid:e64515d1-f52b-55e7-97e1-468db254b1c0`  
+**Cryptographic SHA-256 Seal:** `c51587547f1ac687382595e0ee7d890000a625c7e8dc9b3bf4dffe59ffe15166`  
 
 ---
 ## Evaluated Framework Controls
@@ -23,13 +24,6 @@
 - **NIST AI RMF:** MAP 1.1 (Categorization of AI systems in use)
 - **SOC 2 Reference:** CC6.6 (Authorization of system software and plugins)
 
-### [HIGH] Ollama Server
-- **Rule ID:** `LOCAL-AI-PORT`
-- **Evidence:** Active listening port 11434 on http://127.0.0.1:11434
-- **ISO 42001 Control:** A.4.2 (AI System Inventory - Local Inference)
-- **NIST AI RMF:** MAP 1.1 (Tracking active model deployment runtimes)
-- **SOC 2 Reference:** CC6.6 (Unauthorized network services listening on endpoint)
-
 ### [HIGH] LocalAI / llama.cpp Server
 - **Rule ID:** `LOCAL-AI-PORT`
 - **Evidence:** Active listening port 8080 on http://127.0.0.1:8080
@@ -47,13 +41,6 @@
 ### [MEDIUM] Codex CLI Tool
 - **Rule ID:** `LOCAL-AI-CLI`
 - **Evidence:** Binary installed at: /usr/local/bin/codex
-- **ISO 42001 Control:** A.4.2 (AI Agent tooling inventory)
-- **NIST AI RMF:** MAP 1.1 (Agentic execution frameworks)
-- **SOC 2 Reference:** CC6.6 (Endpoint software inventory)
-
-### [MEDIUM] Ollama CLI / Daemon
-- **Rule ID:** `LOCAL-AI-CLI`
-- **Evidence:** Binary installed at: /usr/local/bin/ollama
 - **ISO 42001 Control:** A.4.2 (AI Agent tooling inventory)
 - **NIST AI RMF:** MAP 1.1 (Agentic execution frameworks)
 - **SOC 2 Reference:** CC6.6 (Endpoint software inventory)

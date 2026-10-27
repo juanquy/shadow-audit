@@ -76,10 +76,12 @@ def test_compliance_attestation_seal():
     evidence = build_compliance_evidence("Acme Corp", "dev-box", findings, aibom_dummy)
 
     assert evidence["attestation"]["status"] == "NON-COMPLIANT (EVIDENCE OF SHADOW AI DETECTED)"
+    assert evidence["attestation"]["seal_version"] == 2
     assert len(evidence["attestation"]["sha256_evidence_seal"]) == 64
     assert evidence["framework_summary"]["iso_42001"]["violations"] == 1
 
     md = render_compliance_markdown(evidence)
     assert "ISO/IEC 42001" in md
     assert "NIST AI RMF" in md
+    assert "Seal Version" in md
     assert evidence["attestation"]["sha256_evidence_seal"] in md

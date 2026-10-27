@@ -103,15 +103,16 @@ def build_compliance_evidence(
             "framework_controls": mapping,
         })
 
-    # Canonical representation for signing
+    # Canonical representation for signing (seal_version 2: content-addressed, excludes volatile timestamp/serial)
     canonical_payload = json.dumps(
         {
             "company": company,
+            "findings_summary": sorted(
+                [(f["rule_id"], f["tool"], f["risk"]) for f in mapped_findings]
+            ),
             "host": host,
-            "timestamp": now,
+            "seal_version": 2,
             "total_findings": len(all_findings),
-            "aibom_serial": aibom_data.get("serialNumber"),
-            "findings_summary": [(f["tool"], f["risk"], f["rule_id"]) for f in mapped_findings],
         },
         sort_keys=True,
     )
@@ -124,6 +125,7 @@ def build_compliance_evidence(
             "company": company,
             "audited_host": host,
             "generated_at": now,
+            "seal_version": 2,
             "status": "COMPLIANT" if len(all_findings) == 0 else "NON-COMPLIANT (EVIDENCE OF SHADOW AI DETECTED)",
             "sha256_evidence_seal": signature_digest,
             "aibom_reference": aibom_data.get("serialNumber"),
@@ -151,6 +153,7 @@ def render_compliance_markdown(evidence: Dict[str, Any]) -> str:
         f"**Organization:** {att['company']}  ",
         f"**Audited Host:** `{att['audited_host']}`  ",
         f"**Audit Timestamp:** {att['generated_at']}  ",
+        f"**Seal Version:** {att.get('seal_version', 2)}  ",
         f"**Compliance Posture:** {status_emoji} **{att['status']}**  ",
         f"**AI-BOM Serial Number:** `{att['aibom_reference']}`  ",
         f"**Cryptographic SHA-256 Seal:** `{att['sha256_evidence_seal']}`  ",

@@ -3,23 +3,24 @@
     "title": "ISO/IEC 42001 & NIST AI RMF Endpoint Compliance Attestation",
     "company": "Acme Studio (change me)",
     "audited_host": "studio",
-    "generated_at": "2026-10-22T19:05:05.585106+00:00",
+    "generated_at": "2026-10-27T22:13:34.670734+00:00",
+    "seal_version": 2,
     "status": "NON-COMPLIANT (EVIDENCE OF SHADOW AI DETECTED)",
-    "sha256_evidence_seal": "9a60ae2e2a6048c727de1ecbdb919397d4bd7188bbf4994f71d91818ab75a087",
-    "aibom_reference": "urn:uuid:3413a5c8-c87e-4538-bc13-16024143b994"
+    "sha256_evidence_seal": "c51587547f1ac687382595e0ee7d890000a625c7e8dc9b3bf4dffe59ffe15166",
+    "aibom_reference": "urn:uuid:e64515d1-f52b-55e7-97e1-468db254b1c0"
   },
   "framework_summary": {
     "iso_42001": {
       "passed": false,
-      "violations": 8
+      "violations": 6
     },
     "nist_ai_rmf": {
       "passed": false,
-      "violations": 8
+      "violations": 6
     },
     "soc2": {
       "passed": false,
-      "violations": 8
+      "violations": 6
     }
   },
   "controls_evaluated": [
@@ -40,17 +41,6 @@
         "iso_42001": "A.4.2 (AI System & Tooling Inventory)",
         "nist_ai_rmf": "MAP 1.1 (Categorization of AI systems in use)",
         "soc2": "CC6.6 (Authorization of system software and plugins)"
-      }
-    },
-    {
-      "tool": "Ollama Server",
-      "risk": "high",
-      "rule_id": "LOCAL-AI-PORT",
-      "evidence": "Active listening port 11434 on http://127.0.0.1:11434",
-      "framework_controls": {
-        "iso_42001": "A.4.2 (AI System Inventory - Local Inference)",
-        "nist_ai_rmf": "MAP 1.1 (Tracking active model deployment runtimes)",
-        "soc2": "CC6.6 (Unauthorized network services listening on endpoint)"
       }
     },
     {
@@ -80,17 +70,6 @@
       "risk": "medium",
       "rule_id": "LOCAL-AI-CLI",
       "evidence": "Binary installed at: /usr/local/bin/codex",
-      "framework_controls": {
-        "iso_42001": "A.4.2 (AI Agent tooling inventory)",
-        "nist_ai_rmf": "MAP 1.1 (Agentic execution frameworks)",
-        "soc2": "CC6.6 (Endpoint software inventory)"
-      }
-    },
-    {
-      "tool": "Ollama CLI / Daemon",
-      "risk": "medium",
-      "rule_id": "LOCAL-AI-CLI",
-      "evidence": "Binary installed at: /usr/local/bin/ollama",
       "framework_controls": {
         "iso_42001": "A.4.2 (AI Agent tooling inventory)",
         "nist_ai_rmf": "MAP 1.1 (Agentic execution frameworks)",
