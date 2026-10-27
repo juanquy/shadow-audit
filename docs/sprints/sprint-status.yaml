@@ -1,0 +1,145 @@
+# BMad Sprint Status Tracking: ShadowAudit
+schema_version: "1.0"
+project: "ShadowAudit"
+updated_at: "2026-10-27T18:35:00-05:00"
+active_sprint: "sprint-2"
+
+metrics:
+  total_stories: 10
+  completed_stories: 8
+  in_progress_stories: 0
+  ready_stories: 2
+  total_story_points: 29
+  completed_points: 21
+  remaining_points: 8
+  automated_tests: 43
+  test_pass_rate: "100%"
+
+sprints:
+  - id: "sprint-1"
+    name: "Core Discovery Engine, Compliance Attestation & Fleet Collector"
+    status: "completed"
+    started_at: "2026-10-21"
+    completed_at: "2026-10-27"
+    goals:
+      - "Implement multi-surface passive discovery (MCP configs, Local AI/ports, Extensions, Processes)"
+      - "Implement CycloneDX v1.5 AI-BOM and ISO 42001 / NIST AI RMF attestation engine"
+      - "Implement silent MDM workstation collector, master consolidator, and offline licensing"
+      - "Fix Work Order 01: Canonical determinism for evidence seal and AI-BOM generation"
+    stories:
+      - id: "STORY-1.1"
+        epic: "EPIC-1"
+        title: "Multi-Platform MCP Config & Vulnerability Scanner"
+        status: "done"
+        points: 3
+        traceability: ["FR-MCP-01", "FR-MCP-02", "FR-MCP-03", "FR-MCP-04", "FR-MCP-05", "FR-CORE-ERR"]
+        tests: ["tests/test_ab_evolution.py::test_mcp_monitor_audits_unpinned_and_high_privilege"]
+
+      - id: "STORY-1.2"
+        epic: "EPIC-1"
+        title: "Local LLM Listener & Agent CLI Scanner"
+        status: "done"
+        points: 3
+        traceability: ["FR-LOCAL-01", "FR-LOCAL-02", "FR-LOCAL-03"]
+        tests: ["tests/test_ab_evolution.py"]
+
+      - id: "STORY-1.3"
+        epic: "EPIC-1"
+        title: "Zero-Plugin Browser Extension & Key Auditor"
+        status: "done"
+        points: 3
+        traceability: ["FR-EXT-01", "FR-EXT-02"]
+        tests: ["tests/test_ab_evolution.py"]
+
+      - id: "STORY-2.1"
+        epic: "EPIC-2"
+        title: "CycloneDX v1.5 AI-BOM Generator"
+        status: "done"
+        points: 2
+        traceability: ["FR-BOM-01", "FR-BOM-02", "FR-BOM-03"]
+        tests: ["tests/test_ab_evolution.py::test_aibom_generation", "tests/test_seal_determinism.py"]
+
+      - id: "STORY-2.2"
+        epic: "EPIC-2"
+        title: "Regulatory Mapping & Cryptographic Attestation"
+        status: "done"
+        points: 3
+        traceability: ["FR-COMP-01", "FR-COMP-02", "FR-COMP-03"]
+        tests: ["tests/test_ab_evolution.py::test_compliance_attestation_seal", "tests/test_seal_determinism.py"]
+
+      - id: "STORY-3.1"
+        epic: "EPIC-3"
+        title: "Silent MDM Workstation Collector Script"
+        status: "done"
+        points: 2
+        traceability: ["FR-FLEET-01"]
+        tests: ["scripts/collect_workstation.sh"]
+
+      - id: "STORY-3.2"
+        epic: "EPIC-3"
+        title: "Master Fleet Consolidator"
+        status: "done"
+        points: 3
+        traceability: ["FR-FLEET-02", "FR-FLEET-03"]
+        tests: ["tests/test_fleet_and_licensing.py::test_consolidator_dedupes_components"]
+
+      - id: "STORY-3.3"
+        epic: "EPIC-3"
+        title: "Offline Cryptographic Licensing Engine (HMAC)"
+        status: "done"
+        points: 2
+        traceability: ["FR-LIC-01", "FR-LIC-02", "FR-LIC-03"]
+        tests: ["tests/test_fleet_and_licensing.py::test_licensing_verification"]
+
+      - id: "WO-01"
+        epic: "QUALITY"
+        title: "Fix Non-Deterministic Seal & AI-BOM (Canonical Determinism)"
+        status: "done"
+        points: 2
+        traceability: ["Invariant 3 (Canonical Determinism)", "docs/work-orders/WORK_ORDER_01_SEAL_DETERMINISM.md"]
+        tests: ["tests/test_seal_determinism.py"]
+
+  - id: "sprint-2"
+    name: "Single-Binary Packaging & Commercial Distribution"
+    status: "active"
+    started_at: "2026-10-27"
+    target_completion: "2026-11-03"
+    goals:
+      - "Compile zero-dependency standalone executables under 35 MB via PyInstaller"
+      - "Implement asymmetric Ed25519 licensing with embedded public verification key"
+      - "Verify execution SLA (<3.0s latency, <60MB peak RAM) on compiled binary"
+    stories:
+      - id: "STORY-4.1"
+        epic: "EPIC-4"
+        title: "Standalone Single-Binary Compilation (PyInstaller Build Pipeline)"
+        status: "ready"
+        points: 5
+        priority: "high"
+        assignee: "Amelia (Senior Developer)"
+        dependencies: ["STORY-1.1", "STORY-1.2", "STORY-1.3", "STORY-2.1", "STORY-2.2"]
+        acceptance_criteria:
+          - "Binary runs `shadow_audit audit` standalone with zero external Python runtime"
+          - "Binary size is under 35 MB"
+          - "Executes within the 3.0-second performance SLA"
+          - "Build script `scripts/build_binaries.sh` with PyInstaller spec configured"
+        deliverables:
+          - "shadow_audit.spec"
+          - "scripts/build_binaries.sh"
+          - "tests/test_binary_execution.py"
+
+      - id: "STORY-4.2"
+        epic: "EPIC-4"
+        title: "Asymmetric License Key Architecture Upgrade (Ed25519)"
+        status: "ready"
+        points: 3
+        priority: "medium"
+        assignee: "Amelia (Senior Developer)"
+        dependencies: ["STORY-3.3"]
+        acceptance_criteria:
+          - "Public Ed25519 key embedded in client binary; private key held in private vendor repo"
+          - "Token format upgraded to `SA2.<payload_b64>.<ed25519_sig>`"
+          - "Full backwards-compatibility with existing SA1 HMAC license tokens"
+          - "Zero network call-home maintained"
+        deliverables:
+          - "shadow_audit/licensing.py"
+          - "tests/test_fleet_and_licensing.py"

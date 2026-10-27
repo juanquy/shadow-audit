@@ -4,7 +4,7 @@
 **Author:** Amelia (BMad Senior Developer) & Juan  
 **Source PRD:** [`docs/prds/prd-shadow-audit.md`](../prds/prd-shadow-audit.md)  
 **Source Architecture:** [`docs/architecture/architecture-design.md`](../architecture/architecture-design.md)  
-**Status:** Ready for Sprint Planning  
+**Status:** Sprint 1 Complete | Sprint 2 Active (see [`docs/sprints/sprint-planning-sprint-2.md`](../sprints/sprint-planning-sprint-2.md))  
 
 ---
 
