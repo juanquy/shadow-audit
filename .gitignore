@@ -28,3 +28,9 @@ Thumbs.db
 .vscode/
 *.swp
 tunableop_results*.csv
+
+# Secrets & Local Configurations
+keep-local*
+*.local
+*.local.txt
+.env*

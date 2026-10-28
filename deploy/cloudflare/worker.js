@@ -1,6 +1,6 @@
 // ==============================================================================
 // ShadowAudit Cloudflare Worker - Stripe Webhook & Ed25519 License Issuer
-// Domain: lr.freshbeats.ai
+// Domain: sai.freshbeats.ai
 // ==============================================================================
 
 // Whitelisted ShadowAudit Stripe Price IDs -> Seat & Tier Matrix
@@ -140,7 +140,7 @@ export default {
         JSON.stringify({
           service: "ShadowAudit License Issuer",
           status: "ONLINE",
-          domain: "lr.freshbeats.ai",
+          domain: "sai.freshbeats.ai",
           version: "2.0.0",
         }),
         { headers: { "Content-Type": "application/json" } }
