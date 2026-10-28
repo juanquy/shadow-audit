@@ -1,0 +1,155 @@
+---
+# ==============================================================================
+# ShadowAudit Endpoint Governance Agent - Ansible Deployment Playbook
+# ==============================================================================
+# Mass deploys ShadowAudit standalone agent across Linux endpoints, configures
+# persistent daily systemd timers, and connects nodes to central console.
+# ==============================================================================
+
+- name: Deploy ShadowAudit AI & MCP Governance Agent
+  hosts: all
+  become: true
+  vars:
+    console_url: "http://security-console.internal:8080"
+    install_bin_path: "/usr/local/bin/shadow-audit"
+    config_dir: "/etc/shadow-audit"
+    runner_script_path: "/usr/local/bin/shadow-audit-runner.sh"
+    scan_schedule: "*-*-* 09:00:00"
+    binary_local_path: "{{ playbook_dir }}/../../dist/shadow-audit-linux-x86_64"
+    binary_remote_url: ""
+
+  tasks:
+    - name: Ensure target installation and configuration directories exist
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+      loop:
+        - "/usr/local/bin"
+        - "{{ config_dir }}"
+        - "/var/log"
+
+    - name: Check if local pre-compiled binary is present on control machine
+      ansible.builtin.stat:
+        path: "{{ binary_local_path }}"
+      delegate_to: localhost
+      become: false
+      register: local_bin_stat
+
+    - name: Copy binary from control machine to managed endpoints
+      ansible.builtin.copy:
+        src: "{{ binary_local_path }}"
+        dest: "{{ install_bin_path }}"
+        owner: root
+        group: root
+        mode: '0755'
+      when: local_bin_stat.stat.exists
+
+    - name: Download binary from remote repository if not present locally
+      ansible.builtin.get_url:
+        url: "{{ binary_remote_url }}"
+        dest: "{{ install_bin_path }}"
+        owner: root
+        group: root
+        mode: '0755'
+      when: not local_bin_stat.stat.exists and binary_remote_url | length > 0
+
+    - name: Verify ShadowAudit executable is in place
+      ansible.builtin.stat:
+        path: "{{ install_bin_path }}"
+      register: installed_bin_stat
+      failed_when: not installed_bin_stat.stat.exists
+
+    - name: Deploy environment configuration file
+      ansible.builtin.copy:
+        dest: "{{ config_dir }}/shadow-audit.env"
+        owner: root
+        group: root
+        mode: '0640'
+        content: |
+          # ShadowAudit Appliance Configuration
+          CONSOLE_URL="{{ console_url }}"
+          DATA_DIR="{{ config_dir }}"
+          OUT_JSON="/var/log/shadow-audit-results.json"
+
+    - name: Deploy audit runner wrapper script
+      ansible.builtin.copy:
+        dest: "{{ runner_script_path }}"
+        owner: root
+        group: root
+        mode: '0750'
+        content: |
+          #!/bin/bash
+          set -e
+          source "{{ config_dir }}/shadow-audit.env"
+
+          # 1. Run read-only, passive compliance & discovery scan
+          {{ install_bin_path }} audit --output-file "${OUT_JSON}"
+
+          # 2. Upload telemetry packet to central appliance
+          if [[ -f "${OUT_JSON}" && -n "${CONSOLE_URL}" ]]; then
+              curl -s -m 15 -X POST "${CONSOLE_URL}/api/drop" \
+                   -H "Content-Type: application/json" \
+                   -d @"${OUT_JSON}" >/dev/null 2>&1 || true
+          fi
+
+    - name: Deploy systemd service unit
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/shadow-audit.service"
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=ShadowAudit Endpoint AI & MCP Security Scanner
+          After=network-online.target
+          Wants=network-online.target
+
+          [Service]
+          Type=oneshot
+          ExecStart={{ runner_script_path }}
+          StandardOutput=journal
+          StandardError=journal
+          Nice=19
+          CPUSchedulingPolicy=idle
+
+    - name: Deploy systemd timer unit
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/shadow-audit.timer"
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Daily Scheduled ShadowAudit Fleet Scan
+          RefuseManualStart=no
+          RefuseManualStop=no
+
+          [Timer]
+          OnCalendar={{ scan_schedule }}
+          Persistent=true
+
+          [Install]
+          WantedBy=timers.target
+
+    - name: Reload systemd daemon
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: Enable and activate ShadowAudit systemd timer
+      ansible.builtin.systemd:
+        name: shadow-audit.timer
+        state: started
+        enabled: true
+
+    - name: Trigger initial baseline scan
+      ansible.builtin.systemd:
+        name: shadow-audit.service
+        state: started
+      ignore_errors: true
+
+    - name: Print deployment confirmation
+      ansible.builtin.debug:
+        msg: "ShadowAudit successfully installed and registered on {{ inventory_hostname }}. Reporting to {{ console_url }}."

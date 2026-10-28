@@ -62,11 +62,30 @@ jobs:
           pyinstaller shadow_audit.spec --noconfirm
           Get-Item dist/${{ matrix.binary_name }}
 
+      - name: Build Intune Win32 Package (.intunewin)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path intune_stage -Force | Out-Null
+          Copy-Item deploy/intune/install.ps1 intune_stage/
+          Copy-Item deploy/intune/uninstall.ps1 intune_stage/
+          Copy-Item deploy/intune/detection.ps1 intune_stage/
+          Copy-Item dist/${{ matrix.binary_name }} intune_stage/shadow-audit-windows-x64.exe
+          python deploy/intune/package_intunewin.py --source-dir intune_stage --setup-file install.ps1 --output dist/shadow-audit.intunewin
+          Get-Item dist/shadow-audit.intunewin
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.binary_name }}
           path: dist/${{ matrix.binary_name }}
+
+      - name: Upload Intune package (.intunewin)
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: shadow-audit-intunewin
+          path: dist/shadow-audit.intunewin
 
   publish-release:
     name: Publish GitHub Release

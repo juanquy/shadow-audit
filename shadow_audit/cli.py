@@ -89,6 +89,15 @@ def execute_full_audit(policy: Policy, inventory: Dict[str, Any]) -> tuple[Dict[
     return audit_results, aibom_data, compliance_data
 
 
+def cmd_serve(args: argparse.Namespace) -> None:
+    """Launch ShadowAudit central console web appliance and ingestion server."""
+    from .server import run_server
+    host = getattr(args, "host", "0.0.0.0")
+    port = getattr(args, "port", 8080)
+    drop_dir = Path(args.drop_dir) if getattr(args, "drop_dir", None) else None
+    run_server(host=host, port=port, drop_dir=drop_dir)
+
+
 def cmd_audit(args: argparse.Namespace) -> None:
     """Run full A+B audit and generate all artifacts."""
     policy = Policy.load()
@@ -604,6 +613,13 @@ def build_parser() -> argparse.ArgumentParser:
     n.add_argument("--host", default="unknown", help="Hostname for alert context")
     n.add_argument("--alerts-config", help="Path to alerts.yaml")
     n.set_defaults(func=cmd_notify)
+
+    # serve / server (central appliance web server)
+    srv = sub.add_parser("serve", aliases=["server"], help="Start central console web server & ingestion appliance")
+    srv.add_argument("--port", type=int, default=8080, help="Port to listen on (default: 8080)")
+    srv.add_argument("--host", default="0.0.0.0", help="Host interface to bind (default: 0.0.0.0)")
+    srv.add_argument("--drop-dir", default="fleet_audits", help="Directory where workstation audit drops are saved")
+    srv.set_defaults(func=cmd_serve)
 
     # generate
     g = sub.add_parser("generate", help="Write a watcher tuned to your tech stack")
