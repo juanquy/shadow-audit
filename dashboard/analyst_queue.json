@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-10-28T18:11:25.205034+00:00",
+  "model_metadata": {
+    "version": "axiom-ctm-v1.0",
+    "model_sha256": "4de2ddebe7b4505d",
+    "execution_provider": "cuda"
+  },
+  "summary": {
+    "total_endpoints": 1,
+    "escalated": 1,
+    "needs_review": 0,
+    "clean": 0
+  },
+  "items": [
+    {
+      "host": "Acme Studio (change me)",
+      "escalation_score": 0.5784,
+      "verdict": "ESCALATED",
+      "attention_weights": {
+        "mcp": 0.1544,
+        "local_ai": 0.4624,
+        "extensions": 0.2491,
+        "processes": 0.1341
+      },
+      "top_stream": "local_ai",
+      "corroboration_score": 0.5,
+      "slot_salience": [
+        0.1364,
+        0.1364,
+        0.1364,
+        0.1364
+      ],
+      "forensic_explanation": "MODERATE SURVEILLANCE (46%): Dispersed low-level signals detected without decisive multi-stream convergence.",
+      "summary_counts": {
+        "mcp_findings": 1,
+        "local_ai_findings": 4,
+        "extension_findings": 1,
+        "process_findings": 0,
+        "total_findings": 6
+      },
+      "finding_count": 6
+    }
+  ]
+}

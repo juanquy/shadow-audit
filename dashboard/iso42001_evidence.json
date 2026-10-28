@@ -3,7 +3,7 @@
     "title": "ISO/IEC 42001 & NIST AI RMF Endpoint Compliance Attestation",
     "company": "Acme Studio (change me)",
     "audited_host": "studio",
-    "generated_at": "2026-10-28T01:57:48.059488+00:00",
+    "generated_at": "2026-10-28T18:11:04.812132+00:00",
     "seal_version": 2,
     "status": "NON-COMPLIANT (EVIDENCE OF SHADOW AI DETECTED)",
     "sha256_evidence_seal": "c51587547f1ac687382595e0ee7d890000a625c7e8dc9b3bf4dffe59ffe15166",

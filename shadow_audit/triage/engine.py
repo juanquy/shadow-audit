@@ -210,15 +210,24 @@ class AxiomTriageEngine:
             stream_keys[i]: (exp_mags[i] / sum_exp) for i in range(4)
         }
 
-        # Verdict assignment: multi-stream corroboration lowers single-point threshold
-        if escalation_score >= 0.55 or (escalation_score >= 0.40 and corroboration_score >= 0.5):
-            verdict = "ESCALATED"
-        elif escalation_score >= 0.25:
-            verdict = "NEEDS_REVIEW"
-        elif escalation_score >= 0.10:
-            verdict = "MONITOR"
-        else:
+        total_findings = features.summary_counts.get("total_findings", 0)
+
+        # Base case: Workstations with zero findings are mathematically clean
+        if total_findings == 0:
+            escalation_score = 0.0
+            corroboration_score = 0.0
             verdict = "CLEAN"
+            salience = [0.0, 0.0, 0.0, 0.0]
+        else:
+            # Verdict assignment: multi-stream corroboration lowers single-point threshold
+            if escalation_score >= 0.55 or (escalation_score >= 0.40 and corroboration_score >= 0.5):
+                verdict = "ESCALATED"
+            elif escalation_score >= 0.25:
+                verdict = "NEEDS_REVIEW"
+            elif escalation_score >= 0.10:
+                verdict = "MONITOR"
+            else:
+                verdict = "CLEAN"
 
         top_stream = max(attention_weights.items(), key=lambda kv: kv[1])[0]
         explanation = _generate_forensic_explanation(

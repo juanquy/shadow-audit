@@ -27,3 +27,4 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+tunableop_results*.csv
