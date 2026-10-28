@@ -1,7 +1,7 @@
 # ISO/IEC 42001 & NIST AI RMF Endpoint Compliance Attestation
 **Organization:** Acme Studio (change me)  
 **Audited Host:** `studio`  
-**Audit Timestamp:** 2026-10-27T22:13:34.670734+00:00  
+**Audit Timestamp:** 2026-10-28T01:25:17.855239+00:00  
 **Seal Version:** 2  
 **Compliance Posture:** ⚠️ **NON-COMPLIANT (EVIDENCE OF SHADOW AI DETECTED)**  
 **AI-BOM Serial Number:** `urn:uuid:e64515d1-f52b-55e7-97e1-468db254b1c0`  

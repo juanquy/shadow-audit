@@ -126,9 +126,9 @@
   - `shadow-audit-linux-x86_64` (Linux)
   - `shadow-audit-windows-x64.exe` (Windows)
 - **Acceptance Criteria:**
-  - [ ] Binary runs `shadow_audit audit` standalone with zero external runtime dependencies.
-  - [ ] Binary size is under 35 MB.
-  - [ ] Executes within the 3.0-second performance SLA.
+  - [x] Binary runs `shadow_audit audit` standalone with zero external runtime dependencies.
+  - [x] Binary size is under 35 MB (achieved: 14.0 MB).
+  - [x] Executes within the 3.0-second performance SLA (achieved: 0.34s).
 
 ### Story 4.2: Asymmetric License Key Architecture Upgrade (Ed25519)
 - **Description:** Transition the licensing engine from symmetric HMAC to asymmetric Ed25519 public-key verification to prevent reverse-engineering of signing keys in distributed binaries.

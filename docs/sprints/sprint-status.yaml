@@ -6,13 +6,13 @@ active_sprint: "sprint-2"
 
 metrics:
   total_stories: 10
-  completed_stories: 9
+  completed_stories: 10
   in_progress_stories: 0
-  ready_stories: 1
+  ready_stories: 0
   total_story_points: 29
-  completed_points: 24
-  remaining_points: 5
-  automated_tests: 45
+  completed_points: 29
+  remaining_points: 0
+  automated_tests: 49
   test_pass_rate: "100%"
 
 sprints:
@@ -101,9 +101,9 @@ sprints:
 
   - id: "sprint-2"
     name: "Single-Binary Packaging & Commercial Distribution"
-    status: "active"
+    status: "completed"
     started_at: "2026-10-27"
-    target_completion: "2026-11-03"
+    completed_at: "2026-10-27"
     goals:
       - "Compile zero-dependency standalone executables under 35 MB via PyInstaller"
       - "Implement asymmetric Ed25519 licensing with embedded public verification key"
@@ -112,20 +112,25 @@ sprints:
       - id: "STORY-4.1"
         epic: "EPIC-4"
         title: "Standalone Single-Binary Compilation (PyInstaller Build Pipeline)"
-        status: "ready"
+        status: "done"
         points: 5
         priority: "high"
         assignee: "Amelia (Senior Developer)"
         dependencies: ["STORY-1.1", "STORY-1.2", "STORY-1.3", "STORY-2.1", "STORY-2.2"]
         acceptance_criteria:
           - "Binary runs `shadow_audit audit` standalone with zero external Python runtime"
-          - "Binary size is under 35 MB"
-          - "Executes within the 3.0-second performance SLA"
+          - "Binary size is under 35 MB (achieved: 14.0 MB)"
+          - "Executes within the 3.0-second performance SLA (achieved: 0.34s)"
           - "Build script `scripts/build_binaries.sh` with PyInstaller spec configured"
         deliverables:
           - "shadow_audit.spec"
           - "scripts/build_binaries.sh"
           - "tests/test_binary_execution.py"
+        tests:
+          - "tests/test_binary_execution.py::test_binary_size_under_35mb"
+          - "tests/test_binary_execution.py::test_binary_audit_execution_and_latency"
+          - "tests/test_binary_execution.py::test_binary_aibom_and_compliance_subcommands"
+          - "tests/test_binary_execution.py::test_binary_offline_licensing"
 
       - id: "STORY-4.2"
         epic: "EPIC-4"

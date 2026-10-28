@@ -3,12 +3,31 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+import sys
 from typing import Any, Dict, List, Optional
 
 import yaml
 
 CONFIG_POLICY = Path("config/policy.yaml")
 CONFIG_INVENTORY = Path("inventory/tech_stack.yaml")
+
+
+def resolve_bundled_path(rel_path: str | Path) -> Path:
+    """Resolve configuration or template paths, supporting PyInstaller bundles and local checkouts."""
+    p = Path(rel_path)
+    if p.exists():
+        return p
+    # Check PyInstaller unpack dir (_MEIPASS)
+    if hasattr(sys, "_MEIPASS"):
+        meipass_p = Path(sys._MEIPASS) / p
+        if meipass_p.exists():
+            return meipass_p
+    # Check relative to repository root
+    repo_p = Path(__file__).resolve().parent.parent / p
+    if repo_p.exists():
+        return repo_p
+    return p
+
 
 # Default policy applied when the YAML file is missing (so `run` still works).
 DEFAULT_POLICY: Dict[str, Any] = {
@@ -54,7 +73,7 @@ class Policy:
 
     @classmethod
     def load(cls, path: Optional[Path] = None) -> "Policy":
-        path = path or CONFIG_POLICY
+        path = path or resolve_bundled_path(CONFIG_POLICY)
         if path.exists():
             data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         else:
@@ -84,7 +103,7 @@ class Policy:
 
 
 def load_inventory(path: Optional[Path] = None) -> Dict[str, Any]:
-    path = path or CONFIG_INVENTORY
+    path = path or resolve_bundled_path(CONFIG_INVENTORY)
     if path.exists():
         return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     return {"company": "Unnamed org", "known_stack": [], "monitors": {}}
