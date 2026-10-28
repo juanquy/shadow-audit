@@ -1,0 +1,98 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-binaries:
+    name: Build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x86_64
+            binary_name: shadow-audit-linux-x86_64
+          - os: macos-latest
+            target: darwin-arm64
+            binary_name: shadow-audit-darwin-arm64
+          - os: macos-13
+            target: darwin-x86_64
+            binary_name: shadow-audit-darwin-x86_64
+          - os: windows-latest
+            target: windows-x64
+            binary_name: shadow-audit-windows-x64.exe
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Compile standalone executable (Unix)
+        if: runner.os != 'Windows'
+        env:
+          TARGET_BINARY_NAME: ${{ matrix.binary_name }}
+        run: |
+          pyinstaller shadow_audit.spec --noconfirm
+          chmod +x dist/${{ matrix.binary_name }}
+          ls -lh dist/${{ matrix.binary_name }}
+
+      - name: Compile standalone executable (Windows)
+        if: runner.os == 'Windows'
+        env:
+          TARGET_BINARY_NAME: ${{ matrix.binary_name }}
+        run: |
+          pyinstaller shadow_audit.spec --noconfirm
+          Get-Item dist/${{ matrix.binary_name }}
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.binary_name }}
+          path: dist/${{ matrix.binary_name }}
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: build-binaries
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download all built binaries
+        uses: actions/download-artifact@v4
+        with:
+          path: release_assets
+          merge-multiple: true
+
+      - name: Generate SHA-256 Checksums
+        run: |
+          cd release_assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release_assets/*
+          generate_release_notes: true
+          draft: false
+          prerelease: false

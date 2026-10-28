@@ -108,6 +108,7 @@ def cmd_audit(args: argparse.Namespace) -> None:
     write_json(aibom_data, DASH_DIR / "ai_bom.json")
 
     comp_json = write_json(compliance_data, OUT_DIR / "iso42001_evidence.json")
+    write_json(compliance_data, DASH_DIR / "iso42001_evidence.json")
     comp_md_path = OUT_DIR / "iso42001_evidence.md"
     comp_md_path.write_text(render_compliance_markdown(compliance_data), encoding="utf-8")
 

@@ -5,139 +5,454 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>ShadowAudit — Endpoint AI & MCP Governance Dashboard</title>
 <style>
-  body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:#0f1115; color:#e6e6e6; margin:0; padding:2rem; }
-  header h1 { margin:0 0 .2rem; font-size: 1.8rem; }
-  header p { color:#8a94a6; margin:0 0 1.5rem; font-size: 0.95rem; }
-  .cards { display:flex; gap:1rem; flex-wrap:wrap; margin-bottom:1.5rem; }
-  .card { background:#1b1f27; border:1px solid #2a3040; border-radius:10px; padding:1rem 1.25rem; min-width:130px; }
-  .card b { display:block; font-size:1.8rem; }
-  .card span { font-size:0.8rem; color:#8a94a6; text-transform:uppercase; letter-spacing:0.04em; }
-  .high { color:#ff5c5c; } .medium { color:#ffc453; } .total { color:#6cc4ff; } .bom { color:#a78bfa; } .comp { color:#34d399; }
-  
-  .section-title { font-size: 1.1rem; color: #cbd5e1; margin: 1.8rem 0 0.8rem; display: flex; justify-content: space-between; align-items: center; }
-  .badge-seal { background: #1e293b; border: 1px solid #334155; padding: 0.25rem 0.6rem; border-radius: 6px; font-family: monospace; font-size: 0.78rem; color: #38bdf8; }
+  :root {
+    --bg-dark: #0b0e14;
+    --card-bg: #151922;
+    --border-color: #242c3d;
+    --text-primary: #e6edf3;
+    --text-secondary: #8b949e;
+    --accent-blue: #38bdf8;
+    --accent-purple: #a78bfa;
+    --accent-red: #f87171;
+    --accent-amber: #fbbf24;
+    --accent-green: #34d399;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg-dark);
+    color: var(--text-primary);
+    margin: 0;
+    padding: 2rem;
+    line-height: 1.5;
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin-bottom: 2rem;
+    border-bottom: 1px solid var(--border-color);
+    padding-bottom: 1.5rem;
+  }
+  header h1 {
+    margin: 0 0 0.3rem;
+    font-size: 1.9rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  header p {
+    color: var(--text-secondary);
+    margin: 0;
+    font-size: 0.95rem;
+  }
+  .header-meta {
+    text-align: right;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+  }
+  .header-meta strong {
+    color: var(--text-primary);
+  }
 
-  table { width:100%; border-collapse:collapse; background:#161a22; border-radius: 8px; overflow: hidden; margin-bottom: 2rem; }
-  th, td { text-align:left; padding:.65rem .85rem; border-bottom:1px solid #242a36; font-size:.88rem; }
-  th { background:#1e2430; color:#8a94a6; text-transform:uppercase; font-size:.72rem; letter-spacing:.06em; }
-  .badge { padding:.15rem .5rem; border-radius:99px; font-size:.75rem; font-weight: 500; }
-  .badge.high { background:#3a1a1a; color:#ff5c5c; border: 1px solid #5a2020; }
-  .badge.medium { background:#3a2f1a; color:#ffc453; border: 1px solid #5a4520; }
-  .badge.low { background:#1a3326; color:#6bd98a; border: 1px solid #205a35; }
-  .badge.cat { background:#242a38; color:#93c5fd; }
-  
-  #status { color:#8a94a6; font-family:monospace; margin-top:1.5rem; font-size: 0.85rem; }
+  /* Seal & Posture Banner */
+  .seal-banner {
+    background: #111827;
+    border: 1px solid #1f2937;
+    border-radius: 12px;
+    padding: 1.25rem 1.5rem;
+    margin-bottom: 2rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+  .seal-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+  .seal-label {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .seal-digest-box {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.88rem;
+    color: var(--accent-blue);
+    background: rgba(56, 189, 248, 0.08);
+    border: 1px solid rgba(56, 189, 248, 0.2);
+    padding: 0.35rem 0.75rem;
+    border-radius: 6px;
+    cursor: pointer;
+    user-select: all;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .seal-digest-box:hover {
+    background: rgba(56, 189, 248, 0.15);
+  }
+  .posture-badge {
+    padding: 0.4rem 0.9rem;
+    border-radius: 9999px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .posture-compliant {
+    background: rgba(52, 211, 153, 0.15);
+    color: var(--accent-green);
+    border: 1px solid rgba(52, 211, 153, 0.3);
+  }
+  .posture-noncompliant {
+    background: rgba(248, 113, 113, 0.15);
+    color: var(--accent-red);
+    border: 1px solid rgba(248, 113, 113, 0.3);
+  }
+
+  /* Metric Cards */
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 1rem;
+    margin-bottom: 2.5rem;
+  }
+  .card {
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 1.1rem 1.3rem;
+  }
+  .card b {
+    display: block;
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1.1;
+  }
+  .card span {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .card.total b { color: var(--accent-blue); }
+  .card.high b { color: var(--accent-red); }
+  .card.medium b { color: var(--accent-amber); }
+  .card.bom b { color: var(--accent-purple); }
+
+  /* Sections & Tables */
+  .section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin: 2rem 0 0.85rem;
+  }
+  .section-title {
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .section-meta {
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+    font-family: ui-monospace, monospace;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    overflow: hidden;
+    margin-bottom: 2rem;
+  }
+  th, td {
+    text-align: left;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--border-color);
+    font-size: 0.875rem;
+  }
+  th {
+    background: #1a202c;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    font-size: 0.7rem;
+    letter-spacing: 0.06em;
+  }
+  tr:last-child td {
+    border-bottom: none;
+  }
+  tr:hover td {
+    background: rgba(255, 255, 255, 0.02);
+  }
+
+  /* Badges */
+  .badge {
+    padding: 0.2rem 0.55rem;
+    border-radius: 6px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    display: inline-block;
+  }
+  .badge.high { background: rgba(248, 113, 113, 0.15); color: var(--accent-red); border: 1px solid rgba(248, 113, 113, 0.3); }
+  .badge.medium { background: rgba(251, 191, 36, 0.15); color: var(--accent-amber); border: 1px solid rgba(251, 191, 36, 0.3); }
+  .badge.low { background: rgba(52, 211, 153, 0.15); color: var(--accent-green); border: 1px solid rgba(52, 211, 153, 0.3); }
+  .badge.cat { background: rgba(56, 189, 248, 0.12); color: var(--accent-blue); font-family: ui-monospace, monospace; font-size: 0.75rem; }
+  .badge.version { background: #374151; color: #d1d5db; border-radius: 4px; padding: 0.15rem 0.4rem; font-size: 0.7rem; }
+
+  footer {
+    margin-top: 3rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    font-size: 0.82rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
 </style>
 </head>
 <body>
   <header>
-    <h1>ShadowAudit</h1>
-    <p>Endpoint AI &amp; MCP Governance Engine — ISO/IEC 42001 &amp; NIST AI RMF Evidence</p>
+    <div>
+      <h1>ShadowAudit</h1>
+      <p>Endpoint AI &amp; MCP Governance Engine — ISO/IEC 42001 &amp; NIST AI RMF Evidence</p>
+    </div>
+    <div class="header-meta">
+      <div>Host: <strong id="host-name">Detecting...</strong></div>
+      <div>Organization: <strong id="org-name">Detecting...</strong></div>
+      <div>Last Scan: <span id="scan-time">Loading...</span></div>
+    </div>
   </header>
 
-  <section class="cards" id="cards"></section>
+  <!-- Cryptographic Evidence Seal & Posture Banner -->
+  <section class="seal-banner" id="seal-section">
+    <div class="seal-info">
+      <div class="seal-label">
+        <span>Cryptographic Evidence Seal (SHA-256)</span>
+        <span class="badge version" id="seal-version">Version 2</span>
+      </div>
+      <div class="seal-digest-box" id="seal-digest" title="Click to copy SHA-256 seal">
+        Calculating seal...
+      </div>
+    </div>
+    <div>
+      <span class="posture-badge posture-noncompliant" id="posture-badge">
+        Evaluating Posture...
+      </span>
+    </div>
+  </section>
 
-  <div class="section-title">
-    <span>Active Findings &amp; Risk Register</span>
-    <span class="badge-seal" id="seal">Seal: calculating...</span>
+  <!-- Metric Overview Cards -->
+  <section class="cards" id="cards">
+    <div class="card total">
+      <b id="count-total">0</b>
+      <span>Total Findings</span>
+    </div>
+    <div class="card high">
+      <b id="count-high">0</b>
+      <span>High Risk</span>
+    </div>
+    <div class="card medium">
+      <b id="count-medium">0</b>
+      <span>Medium Risk</span>
+    </div>
+    <div class="card bom">
+      <b id="count-bom">0</b>
+      <span>AI-BOM Components</span>
+    </div>
+  </section>
+
+  <!-- Active Findings Table -->
+  <div class="section-header">
+    <span class="section-title">Active Findings &amp; Regulatory Control Mapping</span>
+    <span class="section-meta" id="findings-count">0 violations detected</span>
   </div>
 
   <table>
-    <thead><tr><th>Category</th><th>Asset / Tool</th><th>Risk</th><th>Why It Matters</th><th>Evidence / File Path</th></tr></thead>
-    <tbody id="body"></tbody>
+    <thead>
+      <tr>
+        <th style="width: 130px;">Category</th>
+        <th>Asset / Tool</th>
+        <th style="width: 90px;">Risk</th>
+        <th>Regulatory Mapping</th>
+        <th>Evidence / File Location</th>
+      </tr>
+    </thead>
+    <tbody id="findings-body">
+      <tr><td colspan="5" style="text-align:center; color:var(--text-secondary);">Loading telemetry...</td></tr>
+    </tbody>
   </table>
 
-  <div class="section-title">
-    <span>AI Bill of Materials (AI-BOM Inventory)</span>
-    <span style="font-size:0.8rem; color:#8a94a6;" id="bom-spec">CycloneDX v1.5</span>
+  <!-- AI-BOM Inventory Table -->
+  <div class="section-header">
+    <span class="section-title">CycloneDX AI Bill of Materials (AI-BOM)</span>
+    <span class="section-meta" id="bom-serial">Serial: urn:uuid:...</span>
   </div>
 
   <table>
-    <thead><tr><th>Type</th><th>Component Name</th><th>Group / Client</th><th>Description</th></tr></thead>
-    <tbody id="bom-body"></tbody>
+    <thead>
+      <tr>
+        <th style="width: 140px;">BOM Type</th>
+        <th>Component Name</th>
+        <th>Group / Client</th>
+        <th>Description / Command</th>
+      </tr>
+    </thead>
+    <tbody id="bom-body">
+      <tr><td colspan="4" style="text-align:center; color:var(--text-secondary);">Loading AI-BOM inventory...</td></tr>
+    </tbody>
   </table>
 
-  <div id="status">Status: Loading telemetry...</div>
+  <footer>
+    <div>ShadowAudit Airgapped Governance Engine • Read-Only Inspection • Canonical Determinism</div>
+    <div id="footer-status">Ready</div>
+  </footer>
 
   <script>
-    async function load() {
+    async function loadTelemetry() {
       try {
-        const res = await fetch("audit_results.json");
-        if (!res.ok) throw new Error(res.status);
-        const data = await res.json();
-        const s = data.summary || {};
-        
-        box("total", s.total_findings ?? 0, "total");
-        box("high risk", s.high ?? 0, "high");
-        box("medium risk", s.medium ?? 0, "medium");
+        // 1. Fetch Audit Results
+        const resAudit = await fetch("audit_results.json");
+        const auditData = resAudit.ok ? await resAudit.json() : null;
 
-        // Try loading AI-BOM
+        // 2. Fetch AI-BOM
+        const resBom = await fetch("ai_bom.json");
+        const bomData = resBom.ok ? await resBom.json() : null;
+
+        // 3. Fetch Compliance Evidence
+        let compData = null;
         try {
-          const bomRes = await fetch("ai_bom.json");
-          if (bomRes.ok) {
-            const bomData = await bomRes.json();
-            const count = (bomData.components || []).length;
-            box("AI-BOM Assets", count, "bom");
-            renderBom(bomData.components || []);
-            document.getElementById("bom-spec").textContent = `Serial: ${bomData.serialNumber || 'N/A'}`;
-          }
+          const resComp = await fetch("iso42001_evidence.json");
+          if (resComp.ok) compData = await resComp.json();
         } catch (_) {}
 
-        // Populate Findings
-        const body = document.getElementById("body");
-        body.innerHTML = "";
-        (data.findings || []).forEach(f => {
-          const tr = document.createElement("tr");
-          const risk = f.risk || "medium";
-          const cat = f.category || (f.rule_id ? f.rule_id.split('-')[0].toLowerCase() : 'process');
-          tr.innerHTML =
-            `<td><span class="badge cat">${escapeHtml(cat)}</span></td>` +
-            `<td><strong>${escapeHtml(f.tool || "")}</strong></td>` +
-            `<td><span class="badge ${risk}">${risk.toUpperCase()}</span></td>` +
-            `<td>${escapeHtml(f.note || "")}</td>` +
-            `<td style="font-family:monospace;font-size:.78rem;color:#94a3b8">${escapeHtml(f.evidence || "")}</td>`;
-          body.appendChild(tr);
+        // Populate Header Meta
+        if (auditData) {
+          document.getElementById("host-name").textContent = auditData.host || "Local Host";
+          document.getElementById("org-name").textContent = auditData.company || "Configured Org";
+          document.getElementById("scan-time").textContent = auditData.generated_at ? new Date(auditData.generated_at).toLocaleString() : "Unknown";
+          
+          const s = auditData.summary || {};
+          document.getElementById("count-total").textContent = s.total_findings || 0;
+          document.getElementById("count-high").textContent = s.high || 0;
+          document.getElementById("count-medium").textContent = s.medium || 0;
+          document.getElementById("findings-count").textContent = `${s.total_findings || 0} findings recorded`;
+        }
+
+        // Populate Evidence Seal & Posture Banner
+        const sealDigestEl = document.getElementById("seal-digest");
+        const postureEl = document.getElementById("posture-badge");
+        const sealVersionEl = document.getElementById("seal-version");
+
+        if (compData && compData.attestation) {
+          const att = compData.attestation;
+          sealDigestEl.textContent = att.sha256_evidence_seal || "N/A";
+          sealVersionEl.textContent = `Version ${att.seal_version || 2}`;
+
+          const isCompliant = att.status === "COMPLIANT";
+          postureEl.className = `posture-badge ${isCompliant ? 'posture-compliant' : 'posture-noncompliant'}`;
+          postureEl.textContent = isCompliant ? "COMPLIANT" : "NON-COMPLIANT";
+        } else {
+          sealDigestEl.textContent = "Run `shadow_audit audit` to generate seal";
+        }
+
+        // Copy-to-clipboard for Evidence Seal
+        sealDigestEl.addEventListener("click", () => {
+          const text = sealDigestEl.textContent.trim();
+          if (text && text.length === 64) {
+            navigator.clipboard.writeText(text);
+            const prev = sealDigestEl.textContent;
+            sealDigestEl.textContent = "Copied to clipboard!";
+            setTimeout(() => { sealDigestEl.textContent = prev; }, 1200);
+          }
         });
 
-        setStatus(`Audit refreshed at ${data.generated_at || "?"} — Org: ${data.company || "?"}`);
-      } catch (e) {
-        setStatus("No audit artifacts found — run: python -m shadow_audit audit");
+        // Populate Findings Table
+        const findingsTbody = document.getElementById("findings-body");
+        findingsTbody.innerHTML = "";
+
+        const findingsList = (compData && compData.findings) ? compData.findings : (auditData ? auditData.findings : []);
+        if (!findingsList || findingsList.length === 0) {
+          findingsTbody.innerHTML = "<tr><td colspan='5' style='text-align:center; color:#34d399;'>No policy violations or shadow AI detected. Endpoint complies with AI governance.</td></tr>";
+        } else {
+          findingsList.forEach(f => {
+            const tr = document.createElement("tr");
+            const risk = (f.risk || "medium").toLowerCase();
+            const cat = f.rule_id ? f.rule_id.split("-")[0] : "AI";
+            
+            let mappingHtml = "";
+            if (f.framework_controls) {
+              mappingHtml = `<div style="font-size:0.75rem; color:#94a3b8;">ISO 42001: ${escapeHtml(f.framework_controls.iso_42001 || "A.4.2")}</div>` +
+                            `<div style="font-size:0.75rem; color:#94a3b8;">NIST: ${escapeHtml(f.framework_controls.nist_ai_rmf || "MAP 1.1")}</div>`;
+            } else {
+              mappingHtml = `<span style="color:#64748b; font-size:0.8rem;">${escapeHtml(f.note || "Unapproved asset")}</span>`;
+            }
+
+            tr.innerHTML = 
+              `<td><span class="badge cat">${escapeHtml(cat)}</span></td>` +
+              `<td><strong>${escapeHtml(f.tool || "Unknown Tool")}</strong></td>` +
+              `<td><span class="badge ${risk}">${risk.toUpperCase()}</span></td>` +
+              `<td>${mappingHtml}</td>` +
+              `<td style="font-family:ui-monospace, monospace; font-size:0.78rem; color:#94a3b8;">${escapeHtml(f.evidence || "")}</td>`;
+            findingsTbody.appendChild(tr);
+          });
+        }
+
+        // Populate AI-BOM Inventory Table
+        const bomTbody = document.getElementById("bom-body");
+        bomTbody.innerHTML = "";
+
+        if (bomData && bomData.components) {
+          const comps = bomData.components;
+          document.getElementById("count-bom").textContent = comps.length;
+          document.getElementById("bom-serial").textContent = `Serial: ${bomData.serialNumber || "N/A"}`;
+
+          if (comps.length === 0) {
+            bomTbody.innerHTML = "<tr><td colspan='4' style='text-align:center; color:var(--text-secondary);'>No AI models or tools discovered on endpoint.</td></tr>";
+          } else {
+            comps.forEach(c => {
+              const tr = document.createElement("tr");
+              tr.innerHTML = 
+                `<td><code style="color:var(--accent-purple); font-size:0.8rem;">${escapeHtml(c.type || "application")}</code></td>` +
+                `<td><strong>${escapeHtml(c.name || "")}</strong></td>` +
+                `<td>${escapeHtml(c.group || "")}</td>` +
+                `<td style="font-family:ui-monospace, monospace; font-size:0.78rem; color:#94a3b8;">${escapeHtml(c.description || "")}</td>`;
+              bomTbody.appendChild(tr);
+            });
+          }
+        } else {
+          bomTbody.innerHTML = "<tr><td colspan='4' style='text-align:center; color:var(--text-secondary);'>No ai_bom.json found.</td></tr>";
+        }
+
+        document.getElementById("footer-status").textContent = "Telemetry synchronised";
+      } catch (err) {
+        document.getElementById("footer-status").textContent = "Error loading telemetry: " + err.message;
       }
     }
 
-    function renderBom(components) {
-      const tbody = document.getElementById("bom-body");
-      tbody.innerHTML = "";
-      if (components.length === 0) {
-        tbody.innerHTML = "<tr><td colspan='4' style='color:#8a94a6;'>No AI components recorded yet.</td></tr>";
-        return;
-      }
-      components.forEach(c => {
-        const tr = document.createElement("tr");
-        tr.innerHTML = 
-          `<td><code>${escapeHtml(c.type || "app")}</code></td>` +
-          `<td><strong>${escapeHtml(c.name || "")}</strong></td>` +
-          `<td>${escapeHtml(c.group || "")}</td>` +
-          `<td style="font-family:monospace;font-size:.78rem;color:#94a3b8">${escapeHtml(c.description || "")}</td>`;
-        tbody.appendChild(tr);
-      });
-    }
-
-    function box(label, value, cls) {
-      const c = document.createElement("div");
-      c.className = "card";
-      c.innerHTML = `<b class="${cls}">${value}</b><span>${label}</span>`;
-      document.getElementById("cards").appendChild(c);
-    }
-
-    function setStatus(msg) { document.getElementById("status").textContent = "Status: " + msg; }
-    function escapeHtml(v) {
-      return String(v).replace(/[&<>"']/g, ch => ({
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, ch => ({
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
       }[ch]));
     }
 
-    load();
+    loadTelemetry();
   </script>
 </body>
 </html>

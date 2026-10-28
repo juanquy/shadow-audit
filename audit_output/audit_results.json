@@ -1,6 +1,6 @@
 {
   "company": "Acme Studio (change me)",
-  "generated_at": "2026-10-28T01:25:12.946366+00:00",
+  "generated_at": "2026-10-28T01:57:48.059402+00:00",
   "summary": {
     "total_findings": 6,
     "high": 2,
@@ -15,7 +15,7 @@
       "rule_id": "MCP-UNAPPROVED-SERVER",
       "evidence": "MCP server 'preferences' configured in Claude Desktop is not in company approved list.",
       "note": "Unsanctioned MCP servers bypass corporate AI data boundaries.",
-      "detected_at": "2026-10-28T01:25:12.943650+00:00"
+      "detected_at": "2026-10-28T01:57:48.058325+00:00"
     },
     {
       "category": "local_ai",
@@ -24,7 +24,7 @@
       "rule_id": "LOCAL-AI-PORT",
       "evidence": "Active listening port 8080 on http://127.0.0.1:8080",
       "note": "Unsanctioned local AI port discovered on endpoint.",
-      "detected_at": "2026-10-28T01:25:12.944562+00:00"
+      "detected_at": "2026-10-28T01:57:48.058885+00:00"
     },
     {
       "category": "local_ai",
@@ -33,7 +33,7 @@
       "rule_id": "LOCAL-AI-CLI",
       "evidence": "Binary installed at: /home/juanquy/.nvm/versions/node/v24.19.0/bin/claude",
       "note": "Unsanctioned local AI cli discovered on endpoint.",
-      "detected_at": "2026-10-28T01:25:12.944562+00:00"
+      "detected_at": "2026-10-28T01:57:48.058885+00:00"
     },
     {
       "category": "local_ai",
@@ -42,7 +42,7 @@
       "rule_id": "LOCAL-AI-CLI",
       "evidence": "Binary installed at: /usr/local/bin/codex",
       "note": "Unsanctioned local AI cli discovered on endpoint.",
-      "detected_at": "2026-10-28T01:25:12.944562+00:00"
+      "detected_at": "2026-10-28T01:57:48.058885+00:00"
     },
     {
       "category": "local_ai",
@@ -51,7 +51,7 @@
       "rule_id": "LOCAL-AI-CACHE",
       "evidence": "Model repository detected at: /home/juanquy/.cache/huggingface/hub",
       "note": "Unsanctioned local AI cache discovered on endpoint.",
-      "detected_at": "2026-10-28T01:25:12.944562+00:00"
+      "detected_at": "2026-10-28T01:57:48.058885+00:00"
     },
     {
       "category": "browser_extension",
@@ -60,7 +60,7 @@
       "rule_id": "EXT-SHADOW-AI-BROWSER",
       "evidence": "Google Chrome extension installed (id=ejcfepkfckglbgocfkanmcdngdijcgld, version=1.11)",
       "note": "Browser extensions can read web session content and exfiltrate enterprise SaaS prompts.",
-      "detected_at": "2026-10-28T01:25:12.946346+00:00"
+      "detected_at": "2026-10-28T01:57:48.059386+00:00"
     }
   ]
 }
