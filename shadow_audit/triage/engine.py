@@ -165,8 +165,8 @@ class AxiomTriageEngine:
         raw_mags = [mcp_mag, local_mag, ext_mag, proc_mag]
         stream_keys = ["mcp", "local_ai", "extensions", "processes"]
 
-        # Multi-stream corroboration: how many streams exceed 0.15 normalized magnitude
-        active_streams = sum(1 for m in raw_mags if m >= 0.15)
+        # Multi-stream corroboration: how many streams exceed 0.10 normalized magnitude
+        active_streams = sum(1 for m in raw_mags if m >= 0.10)
         corroboration_score = min(1.0, (active_streams - 1) / 2.0) if active_streams > 1 else 0.0
 
         # Run through CTM Engine if active
@@ -193,15 +193,15 @@ class AxiomTriageEngine:
             # Corroborate model score with feature vector magnitude and multi-stream bonus
             vector_max = max(raw_mags) if raw_mags else 0.0
             vector_mean = sum(raw_mags) / 4.0
-            corrob_bonus = corroboration_score * 0.15
-            escalation_score = min(1.0, (model_escalation * 0.4) + (vector_max * 0.3) + (vector_mean * 0.15) + corrob_bonus)
+            corrob_bonus = corroboration_score * 0.25
+            escalation_score = min(1.0, (model_escalation * 0.35) + (vector_max * 0.45) + (vector_mean * 0.20) + corrob_bonus)
         else:
             # Deterministic SIMD/Vector fallback
             salience = [0.25, 0.25, 0.25, 0.25]
             vector_max = max(raw_mags) if raw_mags else 0.0
             vector_mean = sum(raw_mags) / 4.0
-            corrob_bonus = corroboration_score * 0.15
-            escalation_score = min(1.0, vector_max * 0.6 + vector_mean * 0.25 + corrob_bonus)
+            corrob_bonus = corroboration_score * 0.25
+            escalation_score = min(1.0, vector_max * 0.55 + vector_mean * 0.20 + corrob_bonus)
 
         # Softmax normalization of stream attention weights
         exp_mags = [math.exp(m * 3.0) for m in raw_mags]
@@ -211,11 +211,11 @@ class AxiomTriageEngine:
         }
 
         # Verdict assignment: multi-stream corroboration lowers single-point threshold
-        if escalation_score >= 0.60 or (escalation_score >= 0.45 and corroboration_score >= 0.5):
+        if escalation_score >= 0.55 or (escalation_score >= 0.40 and corroboration_score >= 0.5):
             verdict = "ESCALATED"
-        elif escalation_score >= 0.30:
+        elif escalation_score >= 0.25:
             verdict = "NEEDS_REVIEW"
-        elif escalation_score >= 0.15:
+        elif escalation_score >= 0.10:
             verdict = "MONITOR"
         else:
             verdict = "CLEAN"

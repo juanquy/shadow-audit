@@ -247,10 +247,23 @@ def cmd_consolidate(args: argparse.Namespace) -> None:
     lic_info = verify_license_key(args.license) if args.license else None
     company = args.company or (lic_info.company_name if lic_info and lic_info.company_name != "Unlicensed Organization" else "Acme Studio")
 
-    fleet_data = consolidate_fleet_audits(audit_files, company_name=company, license_info=lic_info)
-
     out_dir = Path(args.out_dir) if args.out_dir else OUT_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    fleet_data = consolidate_fleet_audits(
+        audit_files,
+        company_name=company,
+        license_info=lic_info,
+    )
+
+    if getattr(args, "triage", False) or getattr(args, "force_triage", False):
+        from .triage import consolidate_fleet_triage
+        triage_res = consolidate_fleet_triage(
+            audit_files,
+            out_dir=out_dir,
+            force_triage=getattr(args, "force_triage", False),
+        )
+        fleet_data["triage"] = triage_res
 
     json_path = write_json(fleet_data, out_dir / "fleet_compliance_certificate.json")
     aibom_path = write_json(fleet_data["aibom"], out_dir / "company_ai_bom.json")
@@ -266,10 +279,96 @@ def cmd_consolidate(args: argparse.Namespace) -> None:
     print(f"Fleet Findings: {s['total_findings']} (High: {s['high']}, Medium: {s['medium']}, Low: {s['low']})")
     print(f"Company AI-BOM Components: {s['total_components']}")
     print(f"Master Cryptographic Seal (SHA-256): {att['sha256_fleet_seal']}")
+
+    if "triage" in fleet_data:
+        tr = fleet_data["triage"]
+        print(f"\nAXIOM Enterprise Triage: {tr['status']} (Ready: {tr['is_ready']})")
+        if tr["status"] == "ACTIVE":
+            print(f"  Execution Provider: {tr['execution_provider'].upper()}")
+            print(f"  Escalated Endpoints: {tr['escalated_count']} | Needs Review: {tr['needs_review_count']}")
+            print(f"  Analyst Queue File:  {out_dir / 'analyst_queue.json'}")
+        else:
+            print(f"  Readiness Progress:  {tr['readiness_score']:.1%}")
+            for r in tr.get("reasons", []):
+                print(f"    - {r}")
+
     print("\nGenerated Fleet Artifacts:")
     print(f"  - {json_path}")
     print(f"  - {aibom_path}")
     print(f"  - {md_path}")
+    if "triage" in fleet_data and fleet_data["triage"]["status"] == "ACTIVE":
+        print(f"  - {out_dir / 'analyst_queue.json'}")
+
+
+def cmd_triage(args: argparse.Namespace) -> None:
+    """Inspect AXIOM fleet readiness or view prioritized analyst queue."""
+    from .triage import evaluate_fleet_readiness
+
+    action = getattr(args, "triage_cmd", "status")
+
+    if action == "status":
+        store_path = Path(args.store) if getattr(args, "store", None) else DEFAULT_STORE
+        store = DispositionStore(store_path)
+        report = evaluate_fleet_readiness(store)
+
+        bar_len = 24
+        filled = int(report.readiness_score * bar_len)
+        bar = "█" * filled + "░" * (bar_len - filled)
+
+        print("=== AXIOM Fleet Triage Readiness Meter ===")
+        print(f"Overall Readiness: [{bar}] {report.readiness_score:.1%} ({'READY' if report.is_ready else 'PENDING'})\n")
+        print(f"  Endpoints Consolidated:  {report.endpoints_count:>5} / {report.required_endpoints} required")
+        print(f"  Human Dispositions:      {report.dispositions_count:>5} / {report.required_dispositions} required")
+        print(f"  Class Balance (Minority):{report.minority_ratio:>5.1%} / {report.required_minority_ratio:.1%} required")
+        print(f"  Data Span (Days):        {report.timespan_days:>5.1f} / {report.required_timespan_days} required\n")
+
+        print("Readiness Criteria Status:")
+        for r in report.reasons:
+            print(f"  • {r}")
+
+        print("\nUnlocked Capabilities:")
+        for f in report.unlocked_features:
+            print(f"  ✓ {f}")
+
+    elif action == "queue":
+        q_path = Path(args.path)
+        if not q_path.exists():
+            print(f"Analyst queue file not found at: {q_path}")
+            print("Run `shadow_audit consolidate --triage` to generate the queue.")
+            return
+
+        data = json.loads(q_path.read_text(encoding="utf-8"))
+        summary = data.get("summary", {})
+        meta = data.get("model_metadata", {})
+        items = data.get("items", [])
+
+        limit = getattr(args, "limit", 20)
+        items_to_show = items[:limit]
+
+        print("=== AXIOM Prioritized Analyst Queue ===")
+        print(f"Generated At:       {data.get('generated_at')}")
+        print(f"Model Engine:       {meta.get('version')} (SHA: {meta.get('model_sha256')})")
+        print(f"Hardware Provider:  {meta.get('execution_provider', '').upper()}")
+        print(f"Queue Overview:     Total={summary.get('total_endpoints', 0)} | "
+              f"Escalated={summary.get('escalated', 0)} | "
+              f"Needs Review={summary.get('needs_review', 0)} | "
+              f"Clean={summary.get('clean', 0)}\n")
+
+        if not items_to_show:
+            print("No items in queue.")
+            return
+
+        for idx, it in enumerate(items_to_show, 1):
+            weights = it.get("attention_weights", {})
+            w_str = (
+                f"MCP:{weights.get('mcp', 0):.0%} "
+                f"LocalAI:{weights.get('local_ai', 0):.0%} "
+                f"Ext:{weights.get('extensions', 0):.0%} "
+                f"Proc:{weights.get('processes', 0):.0%}"
+            )
+            print(f"#{idx:<2} [{it.get('verdict')}] {it.get('host')} (Score: {it.get('escalation_score', 0):.2f})")
+            print(f"    Stream Attention: {w_str}")
+            print(f"    Attribution:      {it.get('forensic_explanation')}\n")
 
 
 def _load_last_audit() -> Dict[str, Any]:
@@ -417,7 +516,22 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--company", help="Company name (defaults to license or config)")
     c.add_argument("--license", help="Offline license key string")
     c.add_argument("--out-dir", help="Output directory for master certificate")
+    c.add_argument("--triage", action="store_true", help="Execute AXIOM multi-stream fleet triage alongside consolidation")
+    c.add_argument("--force-triage", action="store_true", help="Force AXIOM triage execution even if readiness threshold is pending")
     c.set_defaults(func=cmd_consolidate)
+
+    # triage (AXIOM multi-stream fleet triage & readiness)
+    tr = sub.add_parser("triage", help="AXIOM Enterprise Multi-Stream Fleet Triage")
+    tr_sub = tr.add_subparsers(dest="triage_cmd", required=True)
+
+    tr_stat = tr_sub.add_parser("status", help="Display AXIOM fleet readiness meter and training telemetry")
+    tr_stat.add_argument("--store", default=None, help="Path to dispositions.jsonl")
+    tr_stat.set_defaults(func=cmd_triage)
+
+    tr_q = tr_sub.add_parser("queue", help="Display prioritized analyst queue with slot-attention attributions")
+    tr_q.add_argument("--path", default="audit_output/analyst_queue.json", help="Path to analyst_queue.json")
+    tr_q.add_argument("--limit", type=int, default=20, help="Max endpoints to display")
+    tr_q.set_defaults(func=cmd_triage)
 
     # license (keygen and verifier)
     disp = sub.add_parser(

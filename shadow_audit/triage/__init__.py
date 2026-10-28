@@ -25,6 +25,9 @@ from .model import (
 from .engine import (
     AxiomTriageEngine,
 )
+from .consolidator import (
+    consolidate_fleet_triage,
+)
 
 __all__ = [
     "FourStreamFeatures",
@@ -36,4 +39,5 @@ __all__ = [
     "TriageItem",
     "TriageQueue",
     "AxiomTriageEngine",
+    "consolidate_fleet_triage",
 ]
