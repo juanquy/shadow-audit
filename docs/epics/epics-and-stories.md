@@ -133,5 +133,5 @@
 ### Story 4.2: Asymmetric License Key Architecture Upgrade (Ed25519)
 - **Description:** Transition the licensing engine from symmetric HMAC to asymmetric Ed25519 public-key verification to prevent reverse-engineering of signing keys in distributed binaries.
 - **Acceptance Criteria:**
-  - [ ] Public key embedded in client binary; private key held strictly in private vendor key repository.
-  - [ ] Full backwards-compatibility with existing license format strings.
+  - [x] Public key embedded in client binary; private key held strictly in private vendor key repository.
+  - [x] Full backwards-compatibility with existing license format strings.

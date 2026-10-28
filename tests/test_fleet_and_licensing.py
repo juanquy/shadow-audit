@@ -7,25 +7,61 @@ from shadow_audit.licensing import generate_license_key, verify_license_key
 
 
 def test_offline_license_generation_and_verification():
-    key = generate_license_key(
+    # 1. Test SA2 (Ed25519 asymmetric default)
+    key_sa2 = generate_license_key(
         company_name="Acme Health AI",
         tier="growth",
         seat_limit=100,
         expires_at_iso="2030-01-01T00:00:00Z",
     )
-    assert key.startswith("SA1.")
+    assert key_sa2.startswith("SA2.")
 
-    info = verify_license_key(key)
-    assert info.is_valid is True
-    assert info.company_name == "Acme Health AI"
-    assert info.tier == "growth"
-    assert info.seat_limit == 100
+    info_sa2 = verify_license_key(key_sa2)
+    assert info_sa2.is_valid is True
+    assert info_sa2.company_name == "Acme Health AI"
+    assert info_sa2.tier == "growth"
+    assert info_sa2.seat_limit == 100
+    assert info_sa2.key_version == "SA2"
+    assert info_sa2.algorithm == "ed25519"
 
-    # Tampered key should fail
-    tampered = key[:-4] + "ABCD"
-    bad_info = verify_license_key(tampered)
-    assert bad_info.is_valid is False
-    assert "tampered" in bad_info.status_message.lower()
+    # Tampered SA2 key should fail
+    tampered_sa2 = key_sa2[:-4] + "ABCD"
+    bad_sa2 = verify_license_key(tampered_sa2)
+    assert bad_sa2.is_valid is False
+    assert "tampered" in bad_sa2.status_message.lower()
+
+    # Expired SA2 key should fail
+    expired_sa2 = generate_license_key(
+        company_name="Acme Health AI",
+        expires_at_iso="2020-01-01T00:00:00Z",
+    )
+    exp_info = verify_license_key(expired_sa2)
+    assert exp_info.is_valid is False
+    assert "expired" in exp_info.status_message.lower()
+
+    # 2. Test SA1 (HMAC backwards compatibility)
+    key_sa1 = generate_license_key(
+        company_name="Legacy Corp",
+        tier="startup",
+        seat_limit=25,
+        expires_at_iso="2030-01-01T00:00:00Z",
+        version="SA1",
+    )
+    assert key_sa1.startswith("SA1.")
+
+    info_sa1 = verify_license_key(key_sa1)
+    assert info_sa1.is_valid is True
+    assert info_sa1.company_name == "Legacy Corp"
+    assert info_sa1.tier == "startup"
+    assert info_sa1.seat_limit == 25
+    assert info_sa1.key_version == "SA1"
+    assert info_sa1.algorithm == "hmac-sha256"
+
+    # Tampered SA1 key should fail
+    tampered_sa1 = key_sa1[:-4] + "WXYZ"
+    bad_sa1 = verify_license_key(tampered_sa1)
+    assert bad_sa1.is_valid is False
+    assert "tampered" in bad_sa1.status_message.lower()
 
 
 def test_fleet_consolidation(tmp_path):
@@ -84,3 +120,106 @@ def test_fleet_consolidation(tmp_path):
     assert "FinTech Corp" in md
     assert "dev-laptop-alice" in md
     assert "dev-laptop-bob" in md
+
+
+def test_ed25519_custom_keypair_isolation():
+    """Verify that an arbitrary independent Ed25519 keypair can sign and verify."""
+    from cryptography.hazmat.primitives.asymmetric import ed25519
+    from cryptography.hazmat.primitives import serialization
+    import base64
+
+    custom_priv = ed25519.Ed25519PrivateKey.generate()
+    custom_pub = custom_priv.public_key()
+
+    priv_b64 = base64.urlsafe_b64encode(
+        custom_priv.private_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PrivateFormat.Raw,
+            encryption_algorithm=serialization.NoEncryption(),
+        )
+    ).decode("utf-8")
+
+    pub_b64 = base64.urlsafe_b64encode(
+        custom_pub.public_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PublicFormat.Raw,
+        )
+    ).decode("utf-8")
+
+    key = generate_license_key(
+        company_name="Isolated Corp",
+        tier="partner",
+        seat_limit=999,
+        private_key=priv_b64,
+        version="SA2",
+    )
+
+    # Verifying with matching custom pubkey succeeds
+    valid_info = verify_license_key(key, public_key=pub_b64)
+    assert valid_info.is_valid is True
+    assert valid_info.company_name == "Isolated Corp"
+    assert valid_info.tier == "partner"
+    assert valid_info.seat_limit == 999
+
+    # Verifying with default vendor pubkey fails because keys don't match
+    mismatch_info = verify_license_key(key)
+    assert mismatch_info.is_valid is False
+    assert "tampered" in mismatch_info.status_message.lower()
+
+
+def test_cli_license_subcommands(capsys):
+    """Verify CLI license create and verify commands for SA2 and SA1."""
+    import argparse
+    from shadow_audit.cli import cmd_license
+
+    # 1. CLI create SA2
+    args_create_sa2 = argparse.Namespace(
+        action="create",
+        company="CLI Test Org",
+        tier="growth",
+        seats=50,
+        expires="2035-12-31T23:59:59Z",
+        version="SA2",
+    )
+    cmd_license(args_create_sa2)
+    captured = capsys.readouterr().out
+    assert "Generated Offline License Key for 'CLI Test Org':" in captured
+    assert "SA2." in captured
+    key_line = [line for line in captured.splitlines() if line.startswith("SA2.")][0]
+
+    # 2. CLI verify SA2
+    args_verify_sa2 = argparse.Namespace(
+        action="verify",
+        key=key_line,
+    )
+    cmd_license(args_verify_sa2)
+    captured_verify = capsys.readouterr().out
+    assert "Company:     CLI Test Org" in captured_verify
+    assert "Format:      SA2 (ed25519)" in captured_verify
+    assert "Status:      VALID" in captured_verify
+
+    # 3. CLI create SA1
+    args_create_sa1 = argparse.Namespace(
+        action="create",
+        company="CLI Legacy Org",
+        tier="startup",
+        seats=10,
+        expires="2035-12-31T23:59:59Z",
+        version="SA1",
+    )
+    cmd_license(args_create_sa1)
+    captured_sa1 = capsys.readouterr().out
+    assert "SA1." in captured_sa1
+    key_line_sa1 = [line for line in captured_sa1.splitlines() if line.startswith("SA1.")][0]
+
+    # 4. CLI verify SA1
+    args_verify_sa1 = argparse.Namespace(
+        action="verify",
+        key=key_line_sa1,
+    )
+    cmd_license(args_verify_sa1)
+    captured_verify_sa1 = capsys.readouterr().out
+    assert "Company:     CLI Legacy Org" in captured_verify_sa1
+    assert "Format:      SA1 (hmac-sha256)" in captured_verify_sa1
+    assert "Status:      VALID" in captured_verify_sa1
+

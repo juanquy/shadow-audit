@@ -378,15 +378,17 @@ def cmd_disposition(args: argparse.Namespace) -> None:
 def cmd_license(args: argparse.Namespace) -> None:
     """Generate or inspect an offline license key."""
     if args.action == "create":
+        version = getattr(args, "version", "SA2")
         key = generate_license_key(
             company_name=args.company,
             tier=args.tier,
             seat_limit=args.seats,
             expires_at_iso=args.expires,
+            version=version,
         )
         print(f"Generated Offline License Key for '{args.company}':\n")
         print(key)
-        print(f"\nTier: {args.tier} | Seats: {args.seats} | Expires: {args.expires}")
+        print(f"\nTier: {args.tier} | Seats: {args.seats} | Expires: {args.expires} | Format: {version}")
     elif args.action == "verify":
         info = verify_license_key(args.key)
         print(f"Company:     {info.company_name}")
@@ -394,6 +396,7 @@ def cmd_license(args: argparse.Namespace) -> None:
         print(f"Tier:        {info.tier}")
         print(f"Seat Limit:  {info.seat_limit}")
         print(f"Expires:     {info.expires_at}")
+        print(f"Format:      {info.key_version} ({info.algorithm})")
         print(f"Status:      {'VALID' if info.is_valid else 'INVALID'} ({info.status_message})")
 
 
@@ -446,6 +449,7 @@ def build_parser() -> argparse.ArgumentParser:
     lic_create.add_argument("--tier", default="startup", choices=["startup", "growth", "partner"], help="License tier")
     lic_create.add_argument("--seats", type=int, default=25, help="Maximum seats")
     lic_create.add_argument("--expires", default="2027-12-31T23:59:59Z", help="Expiry ISO timestamp")
+    lic_create.add_argument("--format", default="SA2", choices=["SA2", "SA1"], dest="version", help="License key format (SA2 Ed25519 or SA1 HMAC)")
     lic_create.set_defaults(func=cmd_license)
 
     lic_verify = lic_sub.add_parser("verify", help="Inspect and verify an offline license key")

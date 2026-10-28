@@ -6,13 +6,13 @@ active_sprint: "sprint-2"
 
 metrics:
   total_stories: 10
-  completed_stories: 8
+  completed_stories: 9
   in_progress_stories: 0
-  ready_stories: 2
+  ready_stories: 1
   total_story_points: 29
-  completed_points: 21
-  remaining_points: 8
-  automated_tests: 43
+  completed_points: 24
+  remaining_points: 5
+  automated_tests: 45
   test_pass_rate: "100%"
 
 sprints:
@@ -130,7 +130,7 @@ sprints:
       - id: "STORY-4.2"
         epic: "EPIC-4"
         title: "Asymmetric License Key Architecture Upgrade (Ed25519)"
-        status: "ready"
+        status: "done"
         points: 3
         priority: "medium"
         assignee: "Amelia (Senior Developer)"
@@ -143,3 +143,7 @@ sprints:
         deliverables:
           - "shadow_audit/licensing.py"
           - "tests/test_fleet_and_licensing.py"
+        tests:
+          - "tests/test_fleet_and_licensing.py::test_offline_license_generation_and_verification"
+          - "tests/test_fleet_and_licensing.py::test_ed25519_custom_keypair_isolation"
+          - "tests/test_fleet_and_licensing.py::test_cli_license_subcommands"
