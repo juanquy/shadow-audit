@@ -56,11 +56,17 @@ class LicenseInfo:
 # Ed25519 Asymmetric Engine (SA2)
 # ------------------------------------------------------------------------------------
 
+def _safe_b64decode(s: str) -> bytes:
+    """URL-safe base64 decode with automatic padding correction."""
+    pad = -len(s) % 4
+    return base64.urlsafe_b64decode((s + "=" * pad).encode("utf-8"))
+
+
 def sign_ed25519(message: bytes, private_key_b64: str = DEFAULT_VENDOR_DEV_PRIVKEY_B64) -> str:
     """Sign arbitrary bytes with an Ed25519 private key, returning URL-safe Base64."""
     if not _CRYPTOGRAPHY_AVAILABLE:
         raise RuntimeError("The 'cryptography' library is required for Ed25519 license operations.")
-    priv_bytes = base64.urlsafe_b64decode(private_key_b64.encode("utf-8"))
+    priv_bytes = _safe_b64decode(private_key_b64)
     priv_key = ed25519.Ed25519PrivateKey.from_private_bytes(priv_bytes)
     signature = priv_key.sign(message)
     return base64.urlsafe_b64encode(signature).decode("utf-8")
@@ -75,9 +81,9 @@ def verify_ed25519_signature(
     if not _CRYPTOGRAPHY_AVAILABLE:
         return False
     try:
-        pub_bytes = base64.urlsafe_b64decode(public_key_b64.encode("utf-8"))
+        pub_bytes = _safe_b64decode(public_key_b64)
         pub_key = ed25519.Ed25519PublicKey.from_public_bytes(pub_bytes)
-        sig_bytes = base64.urlsafe_b64decode(signature_b64.encode("utf-8"))
+        sig_bytes = _safe_b64decode(signature_b64)
         pub_key.verify(sig_bytes, message)
         return True
     except (InvalidSignature, ValueError, Exception):
@@ -175,7 +181,7 @@ def verify_license_key(
 
     # 2. Payload Parsing
     try:
-        raw_json = base64.urlsafe_b64decode(b64_payload.encode("utf-8")).decode("utf-8")
+        raw_json = _safe_b64decode(b64_payload).decode("utf-8")
         payload = json.loads(raw_json)
     except Exception as exc:
         return LicenseInfo("", "Corrupt", "invalid", 0, "", False, f"Failed to decode license payload: {exc}", version, algorithm)
