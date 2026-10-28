@@ -18,6 +18,13 @@ from .gate import (
     ReadinessReport,
     evaluate_fleet_readiness,
 )
+from .model import (
+    TriageItem,
+    TriageQueue,
+)
+from .engine import (
+    AxiomTriageEngine,
+)
 
 __all__ = [
     "FourStreamFeatures",
@@ -26,4 +33,7 @@ __all__ = [
     "ReadinessGate",
     "ReadinessReport",
     "evaluate_fleet_readiness",
+    "TriageItem",
+    "TriageQueue",
+    "AxiomTriageEngine",
 ]
