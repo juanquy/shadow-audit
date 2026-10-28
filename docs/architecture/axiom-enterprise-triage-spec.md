@@ -106,7 +106,7 @@ When `ReadinessScore < 1.0`, the UI displays a **Progress Meter** showing remain
 ---
 
 ## 3.3 Subsystem 3: Local AXIOM Engine (`shadow_audit/triage/engine.py`)
-A specialized Slot-Attention neural architecture:
+A specialized Slot-Attention neural architecture with **Hardware-Agnostic Dual Execution (GPU Acceleration with CPU SIMD Fallback)**:
 
 ```
 Stream 1 (MCP)        ──► [Encoder 1] ──┐
@@ -117,11 +117,20 @@ Stream 4 (Processes)  ──► [Encoder 4] ──┘                           
                                                                                      └──► Forensic Explanation String
 ```
 
+#### Hardware Execution Strategy:
+1. **Auto-Detecting Hardware Providers:**
+   - **Tier 1 (GPU Accelerated):** When deployed on an enterprise consolidation node with an NVIDIA/AMD/Apple GPU (CUDA, ROCm, or MPS), AXIOM leverages tensor parallelism for massive batch throughput.
+   - **Tier 2 (CPU SIMD Fallback):** When running in airgapped environments or lightweight central VMs without dedicated GPUs, the engine falls back to CPU SIMD instructions (AVX-512/AVX2 via NumPy / ONNX Runtime CPU) with zero crashes or missing CUDA library errors.
+2. **Batch & Training Scaling:**
+   - **Fleet Inference (1,000 hosts):** $\approx 100\text{ ms}$ on CPU; $\approx 8\text{ ms}$ on GPU.
+   - **Enterprise Fleet Inference (50,000+ hosts):** GPU batching processes an entire multinational fleet in $< 350\text{ ms}$.
+   - **Periodic Local Retraining:** Local fine-tuning on 10,000+ historical human dispositions finishes in seconds on GPU vs. minutes on CPU.
+
 #### Key Technical Parameters:
 - **Model Size:** 13.57 Million parameters (pure float32/int8 weights $\approx 28$ MB).
-- **Execution Target:** CPU only (utilizing vectorized SIMD instructions via ONNX Runtime / NumPy).
-- **Latency SLA:** $< 0.15\text{ ms}$ per endpoint inference.
-- **Model Provenance:** Every emitted `analyst_queue.json` embeds `model_sha256` and `training_timestamp`.
+- **Execution Target:** Auto (`CUDA` $\rightarrow$ `MPS` $\rightarrow$ `CPU Fallback`).
+- **Latency SLA:** $< 0.15\text{ ms}$ per endpoint on CPU; $< 0.01\text{ ms}$ per endpoint batched on GPU.
+- **Model Provenance:** Every emitted `analyst_queue.json` embeds `model_sha256`, `execution_provider` (`"cuda"`, `"mps"`, or `"cpu"`), and `training_timestamp`.
 
 ---
 
