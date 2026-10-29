@@ -94,6 +94,29 @@ def test_server_api_endpoints(tmp_path):
             assert cons_data["hosts_consolidated"] == 1
             assert cons_data["sha256_seal"] is not None
 
+        # 5. Test GET /api/deploy/info
+        with urllib.request.urlopen(f"{base_url}/api/deploy/info") as resp:
+            assert resp.status == 200
+            deploy_data = json.loads(resp.read().decode("utf-8"))
+            assert deploy_data["console_url"] == base_url
+            assert "powershell.exe" in deploy_data["intune"]["install_cmd"]
+            assert base_url in deploy_data["intune"]["install_cmd"]
+            assert base_url in deploy_data["jamf"]["parameter_4"]
+            assert "ansible-playbook" in deploy_data["ansible"]["run_cmd"]
+
+        # 6. Test GET /api/deploy/jamf/jamf_install.sh
+        with urllib.request.urlopen(f"{base_url}/api/deploy/jamf/jamf_install.sh") as resp:
+            assert resp.status == 200
+            sh_content = resp.read().decode("utf-8")
+            assert base_url in sh_content
+            assert "ShadowAudit" in sh_content
+
+        # 7. Test GET /api/deploy/windows/intunewin
+        with urllib.request.urlopen(f"{base_url}/api/deploy/windows/intunewin") as resp:
+            assert resp.status == 200
+            intunewin_bytes = resp.read()
+            assert len(intunewin_bytes) > 0
+
     finally:
         server.shutdown()
         server.server_close()

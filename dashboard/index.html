@@ -358,6 +358,203 @@
     font-size: 0.88rem;
   }
 
+  /* Navigation Bar */
+  .nav-bar {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 2rem;
+    border-bottom: 1px solid var(--border-color);
+    padding-bottom: 0.75rem;
+    flex-wrap: wrap;
+  }
+  .nav-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--text-secondary);
+    padding: 0.65rem 1.25rem;
+    border-radius: 8px;
+    font-size: 0.92rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .nav-btn:hover {
+    color: var(--text-primary);
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .nav-btn.active {
+    color: var(--accent-blue);
+    background: rgba(56, 189, 248, 0.1);
+    border-color: rgba(56, 189, 248, 0.3);
+  }
+
+  /* Fleet Deployment Section */
+  .deploy-container {
+    display: none;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+  .deploy-container.active {
+    display: flex;
+  }
+  .deploy-header-banner {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #111827;
+    border: 1px solid #1f2937;
+    border-radius: 12px;
+    padding: 1.25rem 1.5rem;
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+  .console-target-pill {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.85rem;
+    color: var(--accent-blue);
+    background: rgba(56, 189, 248, 0.1);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    padding: 0.4rem 0.8rem;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .deploy-platform-tabs {
+    display: flex;
+    gap: 0.5rem;
+    border-bottom: 1px solid #1e293b;
+    padding-bottom: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .platform-tab-btn {
+    background: #111827;
+    border: 1px solid #1f2937;
+    color: var(--text-secondary);
+    padding: 0.55rem 1.1rem;
+    border-radius: 6px;
+    font-size: 0.88rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .platform-tab-btn:hover {
+    color: var(--text-primary);
+    border-color: #374151;
+  }
+  .platform-tab-btn.active {
+    color: var(--accent-blue);
+    background: #1e293b;
+    border-color: var(--accent-blue);
+    font-weight: 600;
+  }
+  .platform-panel {
+    display: none;
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 1.75rem;
+  }
+  .platform-panel.active {
+    display: block;
+  }
+  .config-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 1rem;
+    margin-bottom: 1rem;
+  }
+  .config-item label {
+    display: block;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.35rem;
+  }
+  .code-display {
+    background: #090c10;
+    border: 1px solid #1e293b;
+    border-radius: 8px;
+    padding: 0.75rem 1rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.85rem;
+    color: #e2e8f0;
+    overflow-x: auto;
+    position: relative;
+    margin: 0.25rem 0 0.75rem;
+    white-space: pre-wrap;
+    word-break: break-all;
+    padding-right: 4.5rem;
+  }
+  .copy-btn {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    background: #1f2937;
+    border: 1px solid #374151;
+    color: #cbd5e1;
+    padding: 0.25rem 0.6rem;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .copy-btn:hover {
+    background: #374151;
+    color: #fff;
+  }
+  .btn-download {
+    background: #0284c7;
+    color: #ffffff;
+    border: none;
+    padding: 0.65rem 1.25rem;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    text-decoration: none;
+    transition: background 0.2s;
+  }
+  .btn-download:hover {
+    background: #0369a1;
+  }
+  .btn-download-secondary {
+    background: #1f2937;
+    color: #e2e8f0;
+    border: 1px solid #374151;
+    padding: 0.65rem 1.25rem;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    text-decoration: none;
+    transition: background 0.2s;
+  }
+  .btn-download-secondary:hover {
+    background: #374151;
+  }
+  .instructions-card {
+    background: #090c10;
+    border: 1px solid #1e293b;
+    border-radius: 8px;
+    padding: 1rem 1.25rem;
+    font-size: 0.85rem;
+    margin-top: 1rem;
+  }
+
   footer {
     margin-top: 3rem;
     padding-top: 1.5rem;
@@ -385,6 +582,18 @@
     </div>
   </header>
 
+  <!-- Main Navigation Tabs -->
+  <nav class="nav-bar">
+    <button class="nav-btn active" id="btn-nav-gov" onclick="switchMainTab('governance')">
+      <span>📊 Fleet Governance &amp; Triage</span>
+    </button>
+    <button class="nav-btn" id="btn-nav-deploy" onclick="switchMainTab('deploy')">
+      <span>🚀 Fleet Deployment &amp; MDM Enrolment</span>
+    </button>
+  </nav>
+
+  <!-- View 1: Fleet Governance, AI-BOM & AXIOM Triage -->
+  <div id="governance-view">
   <!-- Cryptographic Evidence Seal & Posture Banner -->
   <section class="seal-banner" id="seal-section">
     <div class="seal-info">
@@ -576,6 +785,206 @@
       </tbody>
     </table>
   </section>
+  </div><!-- /governance-view -->
+
+  <!-- View 2: Fleet Deployment & MDM Enrolment -->
+  <div id="deploy-view" class="deploy-container">
+    <div class="deploy-header-banner">
+      <div>
+        <h2 style="margin: 0 0 0.25rem; font-size: 1.4rem;">🚀 Enterprise Fleet Deployment &amp; MDM Enrolment</h2>
+        <p style="margin: 0; color: var(--text-secondary); font-size: 0.9rem;">
+          Distribute silent, passive read-only ShadowAudit governance agents across your organization's endpoints.
+        </p>
+      </div>
+      <div class="console-target-pill">
+        <span>Console Target:</span>
+        <code id="deploy-console-url">http://...</code>
+      </div>
+    </div>
+
+    <!-- Platform Selection Sub-Tabs -->
+    <div class="deploy-platform-tabs">
+      <button class="platform-tab-btn active" id="tab-btn-intune" onclick="switchPlatformTab('intune')">
+        <span>🪟 Windows (Microsoft Intune)</span>
+      </button>
+      <button class="platform-tab-btn" id="tab-btn-jamf" onclick="switchPlatformTab('jamf')">
+        <span>🍎 macOS (Jamf Pro)</span>
+      </button>
+      <button class="platform-tab-btn" id="tab-btn-ansible" onclick="switchPlatformTab('ansible')">
+        <span>🐧 Linux (Ansible &amp; Systemd)</span>
+      </button>
+      <button class="platform-tab-btn" id="tab-btn-quick" onclick="switchPlatformTab('quick')">
+        <span>⚡ Quick Single-Workstation Test (1-Line)</span>
+      </button>
+    </div>
+
+    <!-- Windows / Intune Panel -->
+    <div class="platform-panel active" id="panel-intune">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.25rem;">
+        <div>
+          <h3 style="margin: 0 0 0.25rem;">Microsoft Intune Win32 App Package</h3>
+          <p style="margin: 0; color: var(--text-secondary); font-size: 0.85rem;">
+            Pre-packaged, AES-256-CBC encrypted .intunewin bundle with automated daily Windows Scheduled Task.
+          </p>
+        </div>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          <a class="btn-download" href="/api/deploy/windows/intunewin" download="shadow-audit.intunewin">
+            <span>⬇️ Download shadow-audit.intunewin</span>
+          </a>
+          <a class="btn-download-secondary" href="/api/deploy/windows/install.ps1" download="install.ps1">
+            <span>⬇️ install.ps1</span>
+          </a>
+        </div>
+      </div>
+
+      <div class="config-grid">
+        <div class="config-item">
+          <label>Program &gt; Install Command</label>
+          <div class="code-display">
+            <span id="code-intune-install">powershell.exe -ExecutionPolicy Bypass -File install.ps1 -ConsoleUrl "http://..."</span>
+            <button class="copy-btn" onclick="copyCode('code-intune-install', this)">Copy</button>
+          </div>
+        </div>
+
+        <div class="config-item">
+          <label>Program &gt; Uninstall Command</label>
+          <div class="code-display">
+            <span id="code-intune-uninstall">powershell.exe -ExecutionPolicy Bypass -File uninstall.ps1</span>
+            <button class="copy-btn" onclick="copyCode('code-intune-uninstall', this)">Copy</button>
+          </div>
+        </div>
+
+        <div class="config-item">
+          <label>Detection Rules &gt; File / Folder Path</label>
+          <div class="code-display">
+            <span id="code-intune-detection">C:\Program Files\ShadowAudit\shadow-audit.exe</span>
+            <button class="copy-btn" onclick="copyCode('code-intune-detection', this)">Copy</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="instructions-card">
+        <strong>Intune Deployment Checklist:</strong>
+        <ol style="margin: 0.5rem 0 0 1.25rem; padding: 0; font-size: 0.85rem; color: #cbd5e1; line-height: 1.6;">
+          <li>In <strong>Microsoft Intune Admin Center</strong>, go to <strong>Apps</strong> &gt; <strong>Windows</strong> &gt; <strong>Add</strong> &gt; <strong>Windows app (Win32)</strong>.</li>
+          <li>Upload the downloaded <code>shadow-audit.intunewin</code> package.</li>
+          <li>Set the <strong>Install command</strong> and <strong>Uninstall command</strong> from above.</li>
+          <li>Detection rule: Rule type <strong>File</strong>, Path <code>C:\Program Files\ShadowAudit</code>, File <code>shadow-audit.exe</code>.</li>
+          <li>Assign as <strong>Required</strong> to your targeted corporate Windows laptop groups.</li>
+        </ol>
+      </div>
+    </div>
+
+    <!-- macOS / Jamf Pro Panel -->
+    <div class="platform-panel" id="panel-jamf">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.25rem;">
+        <div>
+          <h3 style="margin: 0 0 0.25rem;">macOS Jamf Pro Policy Deployment</h3>
+          <p style="margin: 0; color: var(--text-secondary); font-size: 0.85rem;">
+            Auto-detects Apple Silicon (arm64) vs Intel (x86_64), sets LaunchDaemon for daily 9:00 AM scan, and triggers initial audit.
+          </p>
+        </div>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          <a class="btn-download" href="/api/deploy/jamf/jamf_install.sh" download="jamf_install.sh">
+            <span>⬇️ Download jamf_install.sh</span>
+          </a>
+          <a class="btn-download-secondary" href="/api/deploy/jamf/plist" download="com.virgee.shadowaudit.plist">
+            <span>⬇️ LaunchDaemon Plist</span>
+          </a>
+        </div>
+      </div>
+
+      <div class="config-grid">
+        <div class="config-item">
+          <label>Jamf Policy &gt; Script Parameter 4 (Appliance URL)</label>
+          <div class="code-display">
+            <span id="code-jamf-param4">http://...</span>
+            <button class="copy-btn" onclick="copyCode('code-jamf-param4', this)">Copy</button>
+          </div>
+        </div>
+
+        <div class="config-item">
+          <label>LaunchDaemon Target Schedule</label>
+          <div class="code-display">
+            <span>/Library/LaunchDaemons/com.virgee.shadowaudit.plist (Daily at 09:00 AM)</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="instructions-card">
+        <strong>Jamf Pro Deployment Checklist:</strong>
+        <ol style="margin: 0.5rem 0 0 1.25rem; padding: 0; font-size: 0.85rem; color: #cbd5e1; line-height: 1.6;">
+          <li>In <strong>Jamf Pro</strong>, navigate to <strong>Settings</strong> &gt; <strong>Computer Management</strong> &gt; <strong>Scripts</strong> &gt; <strong>+ New</strong>.</li>
+          <li>Paste the contents of <code>jamf_install.sh</code> and set Parameter 4 label to <code>Console Appliance URL</code>.</li>
+          <li>Create a <strong>Computer Policy</strong> scoped to your Mac computers and set Parameter 4 to <code id="txt-jamf-param4-guide">http://...</code>.</li>
+          <li>Set trigger to <strong>Check-in</strong> or <strong>Enrollment Complete</strong>.</li>
+        </ol>
+      </div>
+    </div>
+
+    <!-- Linux / Ansible Panel -->
+    <div class="platform-panel" id="panel-ansible">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.25rem;">
+        <div>
+          <h3 style="margin: 0 0 0.25rem;">Linux Fleet Ansible Playbook</h3>
+          <p style="margin: 0; color: var(--text-secondary); font-size: 0.85rem;">
+            Configures /usr/local/bin/shadow-audit, installs systemd service &amp; persistent timer (daily 09:00 AM at Nice=19).
+          </p>
+        </div>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          <a class="btn-download" href="/api/deploy/ansible/playbook.yml" download="playbook.yml">
+            <span>⬇️ Download playbook.yml</span>
+          </a>
+          <a class="btn-download-secondary" href="/api/deploy/ansible/inventory.ini" download="inventory.ini">
+            <span>⬇️ inventory.ini</span>
+          </a>
+        </div>
+      </div>
+
+      <div class="config-item">
+        <label>Ansible Execution Command</label>
+        <div class="code-display">
+          <span id="code-ansible-run">ansible-playbook -i inventory.ini playbook.yml -e "console_url=http://..."</span>
+          <button class="copy-btn" onclick="copyCode('code-ansible-run', this)">Copy</button>
+        </div>
+      </div>
+
+      <div class="instructions-card">
+        <strong>Ansible Rollout Steps:</strong>
+        <ol style="margin: 0.5rem 0 0 1.25rem; padding: 0; font-size: 0.85rem; color: #cbd5e1; line-height: 1.6;">
+          <li>Place your target Linux workstations/GPU servers in <code>inventory.ini</code>.</li>
+          <li>Execute the command above from your Ansible controller.</li>
+          <li>Each Linux node immediately runs a baseline audit and begins daily reporting.</li>
+        </ol>
+      </div>
+    </div>
+
+    <!-- Quick 1-Line Test Panel -->
+    <div class="platform-panel" id="panel-quick">
+      <div style="margin-bottom: 1.25rem;">
+        <h3 style="margin: 0 0 0.25rem;">⚡ Quick Single-Workstation Test (1-Line Command)</h3>
+        <p style="margin: 0; color: var(--text-secondary); font-size: 0.85rem;">
+          Run directly in your terminal to test a single machine before fleet rollout. Installs agent and immediately transmits baseline audit.
+        </p>
+      </div>
+
+      <div class="config-item">
+        <label>macOS / Linux (Bash / Zsh)</label>
+        <div class="code-display">
+          <span id="code-quick-unix">curl -fsSL http://.../api/deploy/linux/install.sh | sh</span>
+          <button class="copy-btn" onclick="copyCode('code-quick-unix', this)">Copy</button>
+        </div>
+      </div>
+
+      <div class="config-item">
+        <label>Windows (PowerShell)</label>
+        <div class="code-display">
+          <span id="code-quick-win">irm http://.../api/deploy/windows/install.ps1 | iex</span>
+          <button class="copy-btn" onclick="copyCode('code-quick-win', this)">Copy</button>
+        </div>
+      </div>
+    </div>
+  </div><!-- /deploy-view -->
 
   <footer>
     <div>ShadowAudit Airgapped Governance Engine • Read-Only Inspection • Canonical Determinism</div>
@@ -846,6 +1255,58 @@
       }[ch]));
     }
 
+    function switchMainTab(tab) {
+      document.getElementById('btn-nav-gov').classList.toggle('active', tab === 'governance');
+      document.getElementById('btn-nav-deploy').classList.toggle('active', tab === 'deploy');
+      document.getElementById('governance-view').style.display = tab === 'governance' ? 'block' : 'none';
+      document.getElementById('deploy-view').classList.toggle('active', tab === 'deploy');
+    }
+
+    function switchPlatformTab(platform) {
+      ['intune', 'jamf', 'ansible', 'quick'].forEach(p => {
+        const btn = document.getElementById(`tab-btn-${p}`);
+        const panel = document.getElementById(`panel-${p}`);
+        if (btn) btn.classList.toggle('active', p === platform);
+        if (panel) panel.classList.toggle('active', p === platform);
+      });
+    }
+
+    function copyCode(elementId, btn) {
+      const el = document.getElementById(elementId);
+      if (!el) return;
+      const text = el.innerText.trim();
+      navigator.clipboard.writeText(text).then(() => {
+        const orig = btn.innerText;
+        btn.innerText = "✓ Copied!";
+        setTimeout(() => { btn.innerText = orig; }, 1500);
+      });
+    }
+
+    function initDeployUrls() {
+      const origin = window.location.origin || "http://localhost:8080";
+      const consoleUrlEl = document.getElementById("deploy-console-url");
+      if (consoleUrlEl) consoleUrlEl.textContent = origin;
+
+      const codeIntuneInstall = document.getElementById("code-intune-install");
+      if (codeIntuneInstall) codeIntuneInstall.textContent = `powershell.exe -ExecutionPolicy Bypass -File install.ps1 -ConsoleUrl "${origin}"`;
+
+      const codeJamfParam = document.getElementById("code-jamf-param4");
+      if (codeJamfParam) codeJamfParam.textContent = origin;
+
+      const txtJamfGuide = document.getElementById("txt-jamf-param4-guide");
+      if (txtJamfGuide) txtJamfGuide.textContent = origin;
+
+      const codeAnsibleRun = document.getElementById("code-ansible-run");
+      if (codeAnsibleRun) codeAnsibleRun.textContent = `ansible-playbook -i inventory.ini playbook.yml -e "console_url=${origin}"`;
+
+      const codeQuickUnix = document.getElementById("code-quick-unix");
+      if (codeQuickUnix) codeQuickUnix.textContent = `curl -fsSL ${origin}/api/deploy/linux/install.sh | sh`;
+
+      const codeQuickWin = document.getElementById("code-quick-win");
+      if (codeQuickWin) codeQuickWin.textContent = `irm ${origin}/api/deploy/windows/install.ps1 | iex`;
+    }
+
+    initDeployUrls();
     loadTelemetry();
   </script>
 </body>
