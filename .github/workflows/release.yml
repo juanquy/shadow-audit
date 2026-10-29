@@ -54,6 +54,25 @@ jobs:
           chmod +x dist/${{ matrix.binary_name }}
           ls -lh dist/${{ matrix.binary_name }}
 
+      - name: Sign & Notarize Executable (macOS)
+        if: runner.os == 'macOS' && env.APPLE_CERTIFICATE != ''
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          echo "Signing macOS binary with Apple Developer Certificate..."
+          echo "$APPLE_CERTIFICATE" | base64 --decode > certificate.p12
+          security create-keychain -p actions temp.keychain
+          security default-keychain -s temp.keychain
+          security unlock-keychain -p actions temp.keychain
+          security import certificate.p12 -k temp.keychain -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k actions temp.keychain
+          codesign --deep --force --options runtime --sign "Developer ID Application" dist/${{ matrix.binary_name }}
+          xcrun notarytool submit dist/${{ matrix.binary_name }} --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait || true
+          rm -f certificate.p12
+
       - name: Compile standalone executable (Windows)
         if: runner.os == 'Windows'
         env:
@@ -61,6 +80,18 @@ jobs:
         run: |
           pyinstaller shadow_audit.spec --noconfirm
           Get-Item dist/${{ matrix.binary_name }}
+
+      - name: Sign Executable with Authenticode (Windows)
+        if: runner.os == 'Windows' && env.WINDOWS_CERTIFICATE != ''
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        shell: pwsh
+        run: |
+          Write-Output "Signing Windows binary with Authenticode Certificate..."
+          [System.IO.File]::WriteAllBytes("cert.pfx", [System.Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          & "signtool.exe" sign /f cert.pfx /p $env:WINDOWS_CERTIFICATE_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 dist/${{ matrix.binary_name }}
+          Remove-Item cert.pfx -Force
 
       - name: Build Intune Win32 Package (.intunewin)
         if: runner.os == 'Windows'

@@ -1,0 +1,51 @@
+# Changelog
+
+All notable changes to ShadowAudit will be documented in this file.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [2.0.0] - 2026-10-29
+
+### Added
+- **Central Governance Appliance Server**: Added `shadow-audit serve` self-hosted HTTP appliance with token-based enrollment (`sat_live_*`), Bearer/X-Console-Token header validation, and host-scoped CORS protection.
+- **Enterprise Fleet Deployment & MDM Portal**:
+  - Microsoft Intune Win32 App packaging (`Contents/{setup_file}.intunewin` canonical layout) and PowerShell silent deployment.
+  - macOS Jamf Pro distribution script with LaunchDaemon scheduling and parameter injection.
+  - Linux Ansible playbook and systemd timer integration.
+  - Live interactive enrollment portal on Central Console (`/` navigation tabs).
+- **AXIOM Neural Core & Retraining Pipeline**:
+  - Embedded pure-NumPy / Python SIMD 4-Stream Slot-Attention neural engine (`SlotAttentionTriageModel`).
+  - Input-dependent dynamic slot salience calculation (replacing static heuristic salience).
+  - Continuous local training pipeline (`shadow-audit triage train`) learning from human analyst dispositions without data egress.
+  - CLI commands `shadow-audit triage enable` and `shadow-audit triage disable`.
+- **Commercial License Seat Enforcement**:
+  - Soft enforcement: flags `NON-COMPLIANT (EXCEEDED LICENSE SEAT LIMIT)` and injects `LIC-001` finding.
+  - Strict mode (`--strict-license`): raises `PermissionError` when `hosts_count > seat_limit`.
+  - Added `enterprise` tier support to keygen and offline verifier.
+- **Edge License Delivery**:
+  - Cloudflare Worker license issuer deployed at `https://sai.freshbeats.ai` with Stripe webhook verification.
+- **Packaging & Compliance**:
+  - Standard PEP 517 / PEP 621 `pyproject.toml`.
+  - Comprehensive Dual Open-Core `LICENSE` (MIT for local workstation scanner; Virgee Commercial for central appliance and fleet consolidation).
+  - Assertion of peak memory usage SLA (`NFR-PERF-02`: < 60 MB RAM).
+
+### Changed
+- Removed hardcoded local developer machine paths from AXIOM candidate search path.
+- Hardened `POST /api/drop` and `POST /api/consolidate` against unauthenticated packet injection.
+- Replaced wildcard CORS (`*`) with origin and host validation.
+
+## [1.1.0] - 2026-10-25
+
+### Added
+- Asymmetric Ed25519 digital license verification (`SA2`) with embedded public key.
+- Fleet consolidation engine merging multiple workstation drops into master compliance certificate.
+- Human analyst disposition recording and tracking (`shadow-audit disposition`).
+- CycloneDX AI-BOM fleet aggregation.
+
+## [1.0.0] - 2026-10-20
+
+### Added
+- Read-only workstation scanner inspecting active processes, MCP servers, local AI inference ports, and browser extensions.
+- CycloneDX 1.5 AI-BOM output.
+- ISO/IEC 42001 and NIST AI RMF controls mapping with canonical SHA-256 evidence seal.
+- Standalone single-binary packaging under 35 MB with sub-second execution.

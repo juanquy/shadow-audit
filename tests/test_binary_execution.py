@@ -131,3 +131,29 @@ def test_binary_offline_licensing(binary_path):
     assert "Company:     Binary Airgap Inc" in proc_verify.stdout
     assert "Format:      SA2 (ed25519)" in proc_verify.stdout
     assert "Status:      VALID" in proc_verify.stdout
+
+
+def test_binary_peak_memory_rss_under_60mb(binary_path, tmp_path):
+    """NFR-PERF-02: Peak RAM footprint during workstation audit must be under 60 MB."""
+    import sys
+
+    # Measure isolated peak RSS using a fresh sub-process so pytest's cumulative process history is isolated
+    res_code = f"""
+import resource, subprocess, sys
+p = subprocess.run([{repr(str(binary_path))}, 'audit'], capture_output=True)
+rss = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+print(f"PEAK_KB:{{rss}}")
+sys.exit(p.returncode)
+"""
+    proc = subprocess.run([sys.executable, "-c", res_code], cwd=tmp_path, capture_output=True, text=True)
+    assert proc.returncode == 0, f"Subprocess failed with stderr: {proc.stderr}"
+
+    peak_mb = None
+    for line in proc.stdout.splitlines():
+        if line.startswith("PEAK_KB:"):
+            peak_mb = float(line.split(":")[1]) / 1024.0
+            break
+
+    assert peak_mb is not None, f"Could not determine peak RSS from output: {proc.stdout}"
+    assert peak_mb < 60.0, f"Peak memory usage ({peak_mb:.2f} MB) exceeded 60 MB limit (NFR-PERF-02)"
+    assert peak_mb > 5.0, f"Peak memory usage ({peak_mb:.2f} MB) suspiciously low"

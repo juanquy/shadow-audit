@@ -4,7 +4,7 @@
 **Author:** Amelia (BMad Senior Developer) & Juan  
 **Source PRD:** [`docs/prds/prd-shadow-audit.md`](../prds/prd-shadow-audit.md)  
 **Source Architecture:** [`docs/architecture/architecture-design.md`](../architecture/architecture-design.md)  
-**Status:** Sprint 1 Complete | Sprint 2 Active (see [`docs/sprints/sprint-planning-sprint-2.md`](../sprints/sprint-planning-sprint-2.md))  
+**Status:** All Sprints Complete (Sprints 1–4 Complete, Release v2.0.0 Ready)  
 
 ---
 
@@ -25,6 +25,12 @@
 ├────────────────────────────────┼───────────────────────────────────────┤
 │ EPIC-4: Distribution & Single- │ PyInstaller standalone packaging and  │
 │         Binary Packaging       │ cross-platform release pipeline       │
+├────────────────────────────────┼───────────────────────────────────────┤
+│ EPIC-5: AXIOM Enterprise Multi-│ Continuous Thought Machine (CTM)      │
+│         Stream Fleet Triage    │ Slot-Attention neural core & train    │
+├────────────────────────────────┼───────────────────────────────────────┤
+│ EPIC-6: Enterprise Appliance & │ Central console server, token auth,   │
+│         MDM Distribution       │ Intune, Jamf, Ansible & Edge Issuer   │
 └────────────────────────────────┴───────────────────────────────────────┘
 ```
 
@@ -135,3 +141,46 @@
 - **Acceptance Criteria:**
   - [x] Public key embedded in client binary; private key held strictly in private vendor key repository.
   - [x] Full backwards-compatibility with existing license format strings.
+
+---
+
+## EPIC-5: AXIOM Enterprise Multi-Stream Fleet Triage (Sprint 3)
+**Goal:** Deploy Continuous Thought Machine (CTM) slot-attention neural inference to synthesize findings across all 4 observation streams into prioritized analyst queues.
+
+### Story 5.1: Four-Stream Feature Harvester & Readiness Gate
+- **Description:** Harvest normalized 32-dimensional feature tensors and evaluate gatekeeper math (500 endpoints, 2k dispositions, 15% class balance, 14-day history).
+- **Acceptance Criteria:**
+  - [x] Maps MCP, local AI, extensions, and process findings into 4 normalized vectors.
+  - [x] Mathematical readiness meter calculates progress [0.0, 1.0] and enforces training thresholds.
+
+### Story 5.2: Portable Slot-Attention Neural Engine & Retraining
+- **Description:** Provide self-contained slot-attention architecture with dynamic salience and local gradient optimization.
+- **Acceptance Criteria:**
+  - [x] Runs natively with NumPy / SIMD without requiring external model repositories.
+  - [x] Dynamic, input-dependent slot salience vector replacing fixed heuristics.
+  - [x] Local retraining CLI (`shadow-audit triage train`) learning from human dispositions without data egress.
+
+---
+
+## EPIC-6: Enterprise Appliance, MDM Distribution & Commercial Licensing (Sprint 4)
+**Goal:** Provide an on-premise governance console appliance, silent MDM deployment bundles, and commercial seat enforcement.
+
+### Story 6.1: Central Appliance Server & Secure Ingestion
+- **Description:** Deploy self-hosted HTTP console server with token-based authentication and restricted CORS.
+- **Acceptance Criteria:**
+  - [x] Pre-shared enrollment token (`sat_live_*`) authenticates `POST /api/drop` and `POST /api/consolidate`.
+  - [x] Restricts CORS headers to origin/host matching.
+  - [x] Auto-injects authentication tokens into generated deployment scripts.
+
+### Story 6.2: MDM Packaging & Enrolment Portal
+- **Description:** Deliver Microsoft Intune (.intunewin canonical layout), macOS Jamf Pro, and Linux Ansible deployment assets.
+- **Acceptance Criteria:**
+  - [x] `.intunewin` uses official Content Prep Tool archive layout (`Contents/{setup_file}.intunewin`).
+  - [x] Web dashboard features interactive "Fleet Deployment & MDM Enrolment" tab with one-click download/copy.
+
+### Story 6.3: Commercial Seat Limit Enforcement
+- **Description:** Enforce license authorized seat allocations during fleet consolidation.
+- **Acceptance Criteria:**
+  - [x] Soft mode: Injects `LIC-001` finding and flags `NON-COMPLIANT (EXCEEDED LICENSE SEAT LIMIT)`.
+  - [x] Strict mode (`--strict-license`): Raises `PermissionError` rejecting consolidation when `hosts_count > seat_limit`.
+  - [x] Edge-native license issuance via Cloudflare Worker (`sai.freshbeats.ai`).

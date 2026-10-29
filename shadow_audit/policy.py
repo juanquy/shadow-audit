@@ -70,6 +70,7 @@ class Policy:
     approved: List[Dict[str, Any]]
     unapproved: List[Dict[str, Any]]
     watch_endpoints: List[str]
+    triage_enabled: bool = False
 
     @classmethod
     def load(cls, path: Optional[Path] = None) -> "Policy":
@@ -82,6 +83,7 @@ class Policy:
             approved=data.get("approved", []),
             unapproved=data.get("unapproved_ai", []),
             watch_endpoints=data.get("watch_endpoints", []),
+            triage_enabled=bool(data.get("triage", {}).get("enabled", False)),
         )
 
     def approved_words(self) -> List[str]:
@@ -113,3 +115,21 @@ def default_stoplist(policy: Policy, inventory: Dict[str, Any]) -> List[str]:
     """Watch list used by `run`: unapproved words minus anything approved."""
     approved = {w.lower() for w in policy.approved_words()}
     return [w for w in policy.unapproved_words() if w.lower() not in approved]
+
+
+def set_triage_policy(enabled: bool, path: Optional[Path] = None) -> Path:
+    """Updates config/policy.yaml to enable or disable AXIOM enterprise triage."""
+    target_path = path or resolve_bundled_path(CONFIG_POLICY)
+    data: Dict[str, Any] = {}
+    if target_path.exists():
+        try:
+            data = yaml.safe_load(target_path.read_text(encoding="utf-8")) or {}
+        except Exception:
+            pass
+    if "triage" not in data or not isinstance(data["triage"], dict):
+        data["triage"] = {}
+    data["triage"]["enabled"] = enabled
+
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    target_path.write_text(yaml.dump(data, sort_keys=False, default_flow_style=False), encoding="utf-8")
+    return target_path

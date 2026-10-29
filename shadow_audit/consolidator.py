@@ -22,6 +22,7 @@ def consolidate_fleet_audits(
     audit_files: List[Path],
     company_name: str,
     license_info: Optional[LicenseInfo] = None,
+    strict_licensing: bool = False,
 ) -> Dict[str, Any]:
     """Merge findings from multiple workstation scans into one company-wide report."""
     now = datetime.now(timezone.utc).isoformat()
@@ -98,6 +99,34 @@ def consolidate_fleet_audits(
             "framework_controls": mapping,
         })
 
+    hosts_count = len(audited_hosts)
+    seat_limit = license_info.seat_limit if license_info else 5
+    license_exceeded = hosts_count > seat_limit
+
+    if license_exceeded and strict_licensing:
+        raise PermissionError(
+            f"Fleet consolidation rejected: {hosts_count} hosts exceed authorized seat limit of {seat_limit} "
+            f"for tier '{license_info.tier if license_info else 'community'}'"
+        )
+
+    if license_exceeded:
+        high += 1
+        mapped_findings.append({
+            "host": "FLEET_LICENSE",
+            "tool": "ShadowAudit License Manager",
+            "risk": "high",
+            "rule_id": "LIC-001",
+            "evidence": (
+                f"Fleet audit consolidated {hosts_count} hosts, exceeding authorized seat limit of {seat_limit} "
+                f"for tier '{license_info.tier if license_info else 'community'}'."
+            ),
+            "framework_controls": {
+                "iso_42001": "A.5.1 (Compliance with legal & contractual requirements)",
+                "nist_ai_rmf": "GOVERN 1.2 (Legal & regulatory adherence)",
+                "soc2": "CC6.6 (Authorized access limits)",
+            },
+        })
+
     # Cryptographic fleet seal
     payload_to_seal = json.dumps(
         {
@@ -111,23 +140,28 @@ def consolidate_fleet_audits(
     )
     seal = compute_sha256(payload_to_seal)
 
-    status = "COMPLIANT" if len(mapped_findings) == 0 else "NON-COMPLIANT (EVIDENCE OF SHADOW AI DETECTED)"
+    if license_exceeded:
+        status = f"NON-COMPLIANT (EXCEEDED LICENSE SEAT LIMIT: {hosts_count} hosts > {seat_limit} seats)"
+    elif len(mapped_findings) == 0:
+        status = "COMPLIANT"
+    else:
+        status = "NON-COMPLIANT (EVIDENCE OF SHADOW AI DETECTED)"
 
     return {
         "fleet_attestation": {
             "title": "Master Fleet ISO/IEC 42001 & NIST AI RMF Compliance Certificate",
             "company": company_name,
             "hosts_audited": audited_hosts,
-            "hosts_count": len(audited_hosts),
+            "hosts_count": hosts_count,
             "generated_at": now,
             "status": status,
             "sha256_fleet_seal": seal,
             "aibom_reference": company_aibom["serialNumber"],
             "license": {
                 "tier": license_info.tier if license_info else "community",
-                "seat_limit": license_info.seat_limit if license_info else 5,
+                "seat_limit": seat_limit,
                 "is_valid": license_info.is_valid if license_info else False,
-                "status": license_info.status_message if license_info else "Unlicensed",
+                "status": "Exceeded Seat Limit" if license_exceeded else (license_info.status_message if license_info else "Unlicensed"),
             },
         },
         "summary": {

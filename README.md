@@ -154,17 +154,28 @@ ShadowAudit uses **offline asymmetric Ed25519 cryptographic tokens (`SA2`)** wit
 
 | Tier | Capacity | Intended Audience |
 | :--- | :--- | :--- |
+| **Community** | Up to 5 seats | Free evaluation and developer workstation scanning. |
 | **Startup** | Up to 25 seats | High-growth startups needing ISO 42001/SOC 2 readiness. |
 | **Growth** | Up to 100 seats | Mid-market tech teams deploying developer agents at scale. |
+| **Enterprise** | Custom (100+ seats) | Large organizations requiring custom seat governance and SLA guarantees. |
 | **Partner** | Unlimited clients | vCISOs, MSPs, and ISO 42001 audit consultants. |
-| **Community** | Up to 5 seats | Unlicensed open-source development use. |
+
+Instant checkout and license issuance available at **[`sai.freshbeats.ai`](https://sai.freshbeats.ai)**.
 
 ---
 
 ## Testing & Verification
 
-Run the full automated test suite (65 unit, integration, seal determinism, triage, and binary execution tests):
+Run the full automated test suite (74 unit, integration, seal determinism, triage, licensing, MDM packager, and binary execution tests):
 
 ```bash
 python -m pytest tests -v
 ```
+
+---
+
+## License
+
+ShadowAudit is distributed under a dual open-core model (see [`LICENSE`](./LICENSE)):
+- **MIT License**: Core local workstation scanner, multi-surface discovery, and CycloneDX AI-BOM generator.
+- **Virgee Commercial License**: Central Appliance Console, Multi-Workstation Fleet Consolidation, AXIOM Neural Triage & Retraining, and MDM Packaging.

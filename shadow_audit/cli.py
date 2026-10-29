@@ -95,7 +95,8 @@ def cmd_serve(args: argparse.Namespace) -> None:
     host = getattr(args, "host", "0.0.0.0")
     port = getattr(args, "port", 8080)
     drop_dir = Path(args.drop_dir) if getattr(args, "drop_dir", None) else None
-    run_server(host=host, port=port, drop_dir=drop_dir)
+    token = getattr(args, "token", None)
+    run_server(host=host, port=port, drop_dir=drop_dir, token=token)
 
 
 def cmd_audit(args: argparse.Namespace) -> None:
@@ -239,6 +240,7 @@ def cmd_notify(args: argparse.Namespace) -> None:
 
 from .consolidator import consolidate_fleet_audits, render_fleet_compliance_markdown
 from .licensing import generate_license_key, verify_license_key
+from .policy import set_triage_policy
 
 
 def cmd_consolidate(args: argparse.Namespace) -> None:
@@ -259,13 +261,18 @@ def cmd_consolidate(args: argparse.Namespace) -> None:
     out_dir = Path(args.out_dir) if args.out_dir else OUT_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    strict = getattr(args, "strict_license", False)
     fleet_data = consolidate_fleet_audits(
         audit_files,
         company_name=company,
         license_info=lic_info,
+        strict_licensing=strict,
     )
 
-    if getattr(args, "triage", False) or getattr(args, "force_triage", False):
+    policy = Policy.load()
+    do_triage = getattr(args, "triage", False) or getattr(args, "force_triage", False) or policy.triage_enabled
+
+    if do_triage:
         from .triage import consolidate_fleet_triage
         triage_res = consolidate_fleet_triage(
             audit_files,
@@ -310,10 +317,45 @@ def cmd_consolidate(args: argparse.Namespace) -> None:
 
 
 def cmd_triage(args: argparse.Namespace) -> None:
-    """Inspect AXIOM fleet readiness or view prioritized analyst queue."""
+    """Inspect AXIOM fleet readiness, manage policy enable/disable, train weights, or view queue."""
     from .triage import evaluate_fleet_readiness
 
     action = getattr(args, "triage_cmd", "status")
+
+    if action == "enable":
+        cfg_path = set_triage_policy(True)
+        print(f"✓ AXIOM Enterprise Triage enabled in {cfg_path}.")
+        print("  Consolidation runs (`shadow-audit consolidate`) will now execute multi-stream triage automatically.")
+        return
+
+    if action == "disable":
+        cfg_path = set_triage_policy(False)
+        print(f"✓ AXIOM Enterprise Triage disabled in {cfg_path}.")
+        return
+
+    if action == "train":
+        from .triage.train import load_training_data_from_store, train_model
+        store_path = Path(args.store) if getattr(args, "store", None) else DEFAULT_STORE
+        drops_dir = Path(getattr(args, "drops_dir", "fleet_audits"))
+        epochs = getattr(args, "epochs", 15)
+        lr = getattr(args, "lr", 0.05)
+        out_weights = Path(getattr(args, "out", "audit_output/axiom_weights.json"))
+
+        print("=== AXIOM Enterprise Triage: Training Model Weights ===")
+        features_list, labels = load_training_data_from_store(store_path, drops_dir)
+        if not features_list:
+            print("[INFO] No labelled samples discovered from human dispositions.")
+            print("  Run `shadow-audit disposition list` and `shadow-audit disposition set` first.")
+            return
+
+        res = train_model(features_list, labels, epochs=epochs, lr=lr, weights_out=out_weights)
+        print(f"Training Status: {res['status']}")
+        print(f"  Samples:        {res['samples_trained']} ({res['class_balance_escalated']} escalated, {res['class_balance_clean']} clean)")
+        print(f"  Epochs:         {res['epochs_run']}")
+        print(f"  Loss:           {res['initial_loss']:.4f} -> {res['final_loss']:.4f}")
+        print(f"  Train Accuracy: {res['accuracy']:.1%}")
+        print(f"  Saved Weights:  {res['weights_saved_to']}")
+        return
 
     if action == "status":
         store_path = Path(args.store) if getattr(args, "store", None) else DEFAULT_STORE
@@ -527,6 +569,7 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--out-dir", help="Output directory for master certificate")
     c.add_argument("--triage", action="store_true", help="Execute AXIOM multi-stream fleet triage alongside consolidation")
     c.add_argument("--force-triage", action="store_true", help="Force AXIOM triage execution even if readiness threshold is pending")
+    c.add_argument("--strict-license", action="store_true", help="Reject consolidation if host count exceeds license seat limit")
     c.set_defaults(func=cmd_consolidate)
 
     # triage (AXIOM multi-stream fleet triage & readiness)
@@ -536,6 +579,20 @@ def build_parser() -> argparse.ArgumentParser:
     tr_stat = tr_sub.add_parser("status", help="Display AXIOM fleet readiness meter and training telemetry")
     tr_stat.add_argument("--store", default=None, help="Path to dispositions.jsonl")
     tr_stat.set_defaults(func=cmd_triage)
+
+    tr_en = tr_sub.add_parser("enable", help="Enable AXIOM multi-stream fleet triage in policy")
+    tr_en.set_defaults(func=cmd_triage)
+
+    tr_dis = tr_sub.add_parser("disable", help="Disable AXIOM multi-stream fleet triage in policy")
+    tr_dis.set_defaults(func=cmd_triage)
+
+    tr_train = tr_sub.add_parser("train", help="Train AXIOM slot-attention weights from human dispositions")
+    tr_train.add_argument("--store", default=None, help="Path to dispositions.jsonl")
+    tr_train.add_argument("--drops-dir", default="fleet_audits", help="Directory of workstation JSON drops")
+    tr_train.add_argument("--epochs", type=int, default=15, help="Number of training epochs")
+    tr_train.add_argument("--lr", type=float, default=0.05, help="Learning rate")
+    tr_train.add_argument("--out", default="audit_output/axiom_weights.json", help="Path to output weights JSON")
+    tr_train.set_defaults(func=cmd_triage)
 
     tr_q = tr_sub.add_parser("queue", help="Display prioritized analyst queue with slot-attention attributions")
     tr_q.add_argument("--path", default="audit_output/analyst_queue.json", help="Path to analyst_queue.json")
@@ -570,7 +627,7 @@ def build_parser() -> argparse.ArgumentParser:
     
     lic_create = lic_sub.add_parser("create", help="Generate a new signed offline license key")
     lic_create.add_argument("--company", required=True, help="Company name")
-    lic_create.add_argument("--tier", default="startup", choices=["startup", "growth", "partner"], help="License tier")
+    lic_create.add_argument("--tier", default="startup", choices=["startup", "growth", "enterprise", "partner"], help="License tier")
     lic_create.add_argument("--seats", type=int, default=25, help="Maximum seats")
     lic_create.add_argument("--expires", default="2027-12-31T23:59:59Z", help="Expiry ISO timestamp")
     lic_create.add_argument("--format", default="SA2", choices=["SA2", "SA1"], dest="version", help="License key format (SA2 Ed25519 or SA1 HMAC)")
@@ -619,6 +676,7 @@ def build_parser() -> argparse.ArgumentParser:
     srv.add_argument("--port", type=int, default=8080, help="Port to listen on (default: 8080)")
     srv.add_argument("--host", default="0.0.0.0", help="Host interface to bind (default: 0.0.0.0)")
     srv.add_argument("--drop-dir", default="fleet_audits", help="Directory where workstation audit drops are saved")
+    srv.add_argument("--token", help="Console administrator & enrollment pre-shared token")
     srv.set_defaults(func=cmd_serve)
 
     # generate

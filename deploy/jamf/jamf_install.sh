@@ -7,8 +7,9 @@
 #   $2 - Computer name (passed by Jamf)
 #   $3 - Current username (passed by Jamf)
 #   $4 - Console Appliance URL (e.g. http://security-console.internal:8080)
-#   $5 - Optional: Download URL base for standalone binary
+#   $5 - Console Enrollment Token (e.g. sat_live_...)
 #   $6 - Daily Scan Hour (0-23, default: 9)
+#   $7 - Optional: Download URL base for standalone binary
 # ==============================================================================
 
 set -o errexit
@@ -26,8 +27,9 @@ TARGET_MOUNT="${1:-/}"
 COMPUTER_NAME="${2:-localhost}"
 CURRENT_USER="${3:-root}"
 CONSOLE_URL="${4:-http://security-console.internal:8080}"
-DOWNLOAD_BASE_URL="${5:-}"
+CONSOLE_TOKEN="${5:-}"
 SCHEDULE_HOUR="${6:-9}"
+DOWNLOAD_BASE_URL="${7:-}"
 SCHEDULE_MINUTE="0"
 
 INSTALL_BIN_DIR="/usr/local/bin"
@@ -90,14 +92,20 @@ export PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 APP_DIR="/Library/Application Support/ShadowAudit"
 OUT_JSON="\${APP_DIR}/audit_results.json"
 CONSOLE="${CONSOLE_URL}"
+CONSOLE_TOKEN="${CONSOLE_TOKEN}"
 
 # Run passive, read-only audit
 /usr/local/bin/shadow-audit audit --output-file "\${OUT_JSON}" 2>&1 | tee -a /var/log/shadow-audit.log
 
 # Upload results packet if console is configured
 if [[ -f "\${OUT_JSON}" && -n "\${CONSOLE}" ]]; then
+    AUTH_HEADER=""
+    if [[ -n "\${CONSOLE_TOKEN}" ]]; then
+        AUTH_HEADER="Authorization: Bearer \${CONSOLE_TOKEN}"
+    fi
     curl -s -m 15 -X POST "\${CONSOLE}/api/drop" \
          -H "Content-Type: application/json" \
+         \${AUTH_HEADER:+-H "\$AUTH_HEADER"} \
          -d @"\${OUT_JSON}" >/dev/null 2>&1 || true
 fi
 EOF

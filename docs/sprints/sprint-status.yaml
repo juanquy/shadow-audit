@@ -1,18 +1,18 @@
 # BMad Sprint Status Tracking: ShadowAudit
 schema_version: "1.0"
 project: "ShadowAudit"
-updated_at: "2026-10-28T13:25:00-05:00"
-active_sprint: "sprint-3"
+updated_at: "2026-10-29T11:45:00-05:00"
+active_sprint: "sprint-4"
 
 metrics:
-  total_stories: 14
-  completed_stories: 14
+  total_stories: 18
+  completed_stories: 18
   in_progress_stories: 0
   ready_stories: 0
-  total_story_points: 52
-  completed_points: 52
+  total_story_points: 68
+  completed_points: 68
   remaining_points: 0
-  automated_tests: 65
+  automated_tests: 74
   test_pass_rate: "100%"
 
 sprints:
@@ -220,4 +220,74 @@ sprints:
           - "README.md"
         tests:
           - "tests/test_triage_benchmarks.py"
+
+  - id: "sprint-4"
+    name: "Enterprise Appliance, MDM Distribution & Commercial Licensing"
+    status: "completed"
+    started_at: "2026-10-28"
+    completed_at: "2026-10-29"
+    goals:
+      - "Deploy self-hosted central governance appliance server with token authentication"
+      - "Build Intune Win32 App package (.intunewin), macOS Jamf Pro, and Linux Ansible deployment assets"
+      - "Implement AXIOM Slot-Attention neural core and local retraining pipeline without data egress"
+      - "Enforce commercial seat limits (soft non-compliant flagging & strict mode)"
+      - "Deploy edge-native Cloudflare Worker license issuer at sai.freshbeats.ai"
+    stories:
+      - id: "STORY-6.1"
+        epic: "EPIC-6"
+        title: "Central Governance Appliance Server & Token Authentication"
+        status: "done"
+        points: 5
+        priority: "high"
+        assignee: "Amelia (Senior Developer)"
+        deliverables:
+          - "shadow_audit/server.py"
+          - "tests/test_server.py"
+        tests:
+          - "tests/test_server.py::test_server_api_endpoints"
+
+      - id: "STORY-6.2"
+        epic: "EPIC-6"
+        title: "Enterprise MDM Packaging (Intune, Jamf, Ansible) & Portal"
+        status: "done"
+        points: 5
+        priority: "high"
+        assignee: "Amelia (Senior Developer)"
+        deliverables:
+          - "deploy/intune/package_intunewin.py"
+          - "deploy/jamf/jamf_install.sh"
+          - "deploy/ansible/playbook.yml"
+          - "dashboard/index.html"
+          - "tests/test_intune_packager.py"
+        tests:
+          - "tests/test_intune_packager.py"
+
+      - id: "STORY-6.3"
+        epic: "EPIC-6"
+        title: "AXIOM Portable Slot-Attention Engine & Retraining Pipeline"
+        status: "done"
+        points: 3
+        priority: "high"
+        assignee: "Amelia (Senior Developer)"
+        deliverables:
+          - "shadow_audit/triage/neural_core.py"
+          - "shadow_audit/triage/train.py"
+          - "tests/test_axiom_neural_core.py"
+        tests:
+          - "tests/test_axiom_neural_core.py"
+
+      - id: "STORY-6.4"
+        epic: "EPIC-6"
+        title: "Commercial Seat Limit Enforcement & Edge Issuer"
+        status: "done"
+        points: 3
+        priority: "high"
+        assignee: "Amelia (Senior Developer)"
+        deliverables:
+          - "shadow_audit/consolidator.py"
+          - "deploy/cloudflare/worker.js"
+          - "deploy/cloudflare/README.md"
+          - "tests/test_fleet_license_enforcement.py"
+        tests:
+          - "tests/test_fleet_license_enforcement.py"
 

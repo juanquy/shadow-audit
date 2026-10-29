@@ -1,6 +1,6 @@
 # ShadowAudit Cloudflare Worker License Issuer
 
-Edge-native Stripe Webhook receiver and Ed25519 `SA2` license key issuer deployed to **`lr.freshbeats.ai`**.
+Edge-native Stripe Webhook receiver and Ed25519 `SA2` license key issuer deployed to **`sai.freshbeats.ai`**.
 
 ---
 
@@ -22,11 +22,11 @@ Edge-native Stripe Webhook receiver and Ed25519 `SA2` license key issuer deploye
 3. Name it: `shadow-audit-license-issuer` and click **Deploy**.
 4. Click **Edit code** and paste the entire contents of [`deploy/cloudflare/worker.js`](./worker.js). Click **Deploy**.
 5. Go to **Settings** > **Triggers** > **Custom Domains**:
-   - Click **Add Custom Domain** and enter: `lr.freshbeats.ai`.
+   - Click **Add Custom Domain** and enter: `sai.freshbeats.ai`.
 6. Go to **Settings** > **Variables and Secrets**:
-   - `STRIPE_WEBHOOK_SECRET` = `whsec_...` (from your Stripe webhook endpoint)
-   - `STRIPE_SECRET_KEY` = `sk_live_...` (your Stripe secret key)
-   - `RESEND_API_KEY` (optional) = `re_...` (for automated emails)
+   - `STRIPE_WEBHOOK_SECRET` = `whsec_<YOUR_SECRET>` (stored encrypted in Cloudflare Secrets)
+   - `STRIPE_SECRET_KEY` = `sk_live_<YOUR_KEY>` (your Stripe secret key)
+   - `RESEND_API_KEY` (optional) = `re_<YOUR_KEY>` (for automated emails)
 
 ---
 
@@ -49,7 +49,7 @@ npx wrangler secret put STRIPE_SECRET_KEY
 
 Send a health check:
 ```bash
-curl https://lr.freshbeats.ai/health
+curl https://sai.freshbeats.ai/health
 ```
 
 Expected response:
@@ -57,7 +57,7 @@ Expected response:
 {
   "service": "ShadowAudit License Issuer",
   "status": "ONLINE",
-  "domain": "lr.freshbeats.ai",
+  "domain": "sai.freshbeats.ai",
   "version": "2.0.0"
 }
 ```

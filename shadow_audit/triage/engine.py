@@ -21,11 +21,12 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 
 from .features import FourStreamFeatures, extract_four_stream_features
 from .model import TriageItem, TriageQueue
+from .neural_core import SlotAttentionTriageModel
 
 # Default candidate search paths for AXIOM-Engine
 DEFAULT_AXIOM_PATHS = [
     os.environ.get("AXIOM_MODEL_PATH", ""),
-    "/media/juanquy/Dev/dev/CTM New Model",
+    str(Path(__file__).parent / "weights"),
     str(Path.home() / ".axiom-cisa-scanner"),
 ]
 
@@ -51,7 +52,7 @@ def _try_import_axiom_engine() -> Tuple[Any, Any, str]:
 
         return axiom_engine, (CTMConfig, CTMEngine, torch), provider
     except Exception:
-        return None, None, "cpu-simd"
+        return None, None, "neural-slot-simd"
 
 
 def _generate_forensic_explanation(
@@ -120,6 +121,15 @@ class AxiomTriageEngine:
         self.axiom_mod, self.torch_bundle, detected_provider = _try_import_axiom_engine()
         self.execution_provider = force_provider or detected_provider
         self.ctm_model = None
+
+        # Embedded standalone slot-attention neural core
+        self.neural_core = SlotAttentionTriageModel()
+        weights_cand = checkpoint_path or "audit_output/axiom_weights.json"
+        if os.path.exists(weights_cand):
+            try:
+                self.neural_core = SlotAttentionTriageModel.load(weights_cand)
+            except Exception:
+                pass
 
         if self.axiom_mod and self.torch_bundle and self.execution_provider in ("cuda", "mps", "cpu"):
             CTMConfig, CTMEngine, torch = self.torch_bundle
@@ -196,12 +206,12 @@ class AxiomTriageEngine:
             corrob_bonus = corroboration_score * 0.25
             escalation_score = min(1.0, (model_escalation * 0.35) + (vector_max * 0.45) + (vector_mean * 0.20) + corrob_bonus)
         else:
-            # Deterministic SIMD/Vector fallback
-            salience = [0.25, 0.25, 0.25, 0.25]
+            # Standalone Slot-Attention neural core execution
+            neural_esc, salience, _ = self.neural_core.forward(features)
             vector_max = max(raw_mags) if raw_mags else 0.0
             vector_mean = sum(raw_mags) / 4.0
             corrob_bonus = corroboration_score * 0.25
-            escalation_score = min(1.0, vector_max * 0.55 + vector_mean * 0.20 + corrob_bonus)
+            escalation_score = min(1.0, (neural_esc * 0.40) + (vector_max * 0.40) + (vector_mean * 0.20) + corrob_bonus)
 
         # Softmax normalization of stream attention weights
         exp_mags = [math.exp(m * 3.0) for m in raw_mags]

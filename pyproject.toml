@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shadow-audit"
+version = "2.0.0"
+description = "Passive endpoint AI & MCP auditor with ISO 42001 compliance evidence sealing"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT AND Commercial" }
+authors = [
+    { name = "Virgee LLC", email = "security@virgee.ai" }
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Operating System :: OS Independent",
+    "Topic :: Security",
+]
+dependencies = [
+    "PyYAML>=6.0",
+    "psutil>=5.9",
+    "cryptography>=41.0.0",
+    "numpy>=1.24.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.0",
+    "pytest-asyncio>=0.21.0",
+]
+
+[project.scripts]
+shadow-audit = "shadow_audit.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["shadow_audit*"]

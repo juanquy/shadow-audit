@@ -8,9 +8,10 @@
 #>
 
 param (
-    [string]$ConsoleUrl = "http://security-console.internal:8080",
-    [string]$InstallDir = "C:\Program Files\ShadowAudit",
-    [string]$DataDir    = "C:\ProgramData\ShadowAudit"
+    [string]$ConsoleUrl   = "http://security-console.internal:8080",
+    [string]$ConsoleToken = "",
+    [string]$InstallDir   = "C:\Program Files\ShadowAudit",
+    [string]$DataDir      = "C:\ProgramData\ShadowAudit"
 )
 
 $ErrorActionPreference = "Stop"
@@ -48,6 +49,7 @@ $RunnerContent = @"
 `$Exe = "$TargetExe"
 `$OutJson = "$DataDir\audit_results.json"
 `$Console = "$ConsoleUrl"
+`$Token = "$ConsoleToken"
 
 # Run passive read-only scan (0.34s)
 & `$Exe audit
@@ -56,7 +58,11 @@ $RunnerContent = @"
 if (Test-Path `$OutJson) {
     try {
         `$Body = Get-Content -Path `$OutJson -Raw -Encoding UTF8
-        Invoke-RestMethod -Uri "`$Console/api/drop" -Method Post -Body `$Body -ContentType "application/json" -TimeoutSec 15 | Out-Null
+        `$Headers = @{ "Content-Type" = "application/json" }
+        if (`$Token) {
+            `$Headers["Authorization"] = "Bearer `$Token"
+        }
+        Invoke-RestMethod -Uri "`$Console/api/drop" -Method Post -Body `$Body -Headers `$Headers -TimeoutSec 15 | Out-Null
     } catch {
         # Silent failure on offline laptops
     }

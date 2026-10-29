@@ -111,8 +111,8 @@ def create_intunewin_package(
     # 4. Assemble final .intunewin outer ZIP file
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(output_path, "w", zipfile.ZIP_DEFLATED) as outer_zf:
-        # Encrypted payload goes under Contents/
-        outer_zf.writestr(f"Contents/{content_id}", ciphertext)
+        # Encrypted payload goes under Contents/{setup_file}.intunewin (standard IntuneWinAppUtil layout)
+        outer_zf.writestr(f"Contents/{setup_file}.intunewin", ciphertext)
         # Manifest goes under Metadata/Detection.xml
         outer_zf.writestr("Metadata/Detection.xml", xml_bytes)
 

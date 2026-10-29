@@ -15,7 +15,7 @@ def test_axiom_engine_initialization_and_provenance():
     engine = AxiomTriageEngine()
     assert engine.model_sha256 is not None
     assert len(engine.model_sha256) == 16
-    assert engine.execution_provider in ("cuda", "mps", "cpu", "cpu-simd")
+    assert engine.execution_provider in ("cuda", "mps", "cpu", "cpu-simd", "neural-slot-simd")
 
 
 def test_axiom_engine_clean_endpoint():

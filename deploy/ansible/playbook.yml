@@ -11,6 +11,7 @@
   become: true
   vars:
     console_url: "http://security-console.internal:8080"
+    console_token: ""
     install_bin_path: "/usr/local/bin/shadow-audit"
     config_dir: "/etc/shadow-audit"
     runner_script_path: "/usr/local/bin/shadow-audit-runner.sh"
@@ -71,6 +72,7 @@
         content: |
           # ShadowAudit Appliance Configuration
           CONSOLE_URL="{{ console_url }}"
+          CONSOLE_TOKEN="{{ console_token }}"
           DATA_DIR="{{ config_dir }}"
           OUT_JSON="/var/log/shadow-audit-results.json"
 
@@ -90,8 +92,13 @@
 
           # 2. Upload telemetry packet to central appliance
           if [[ -f "${OUT_JSON}" && -n "${CONSOLE_URL}" ]]; then
+              AUTH_HEADER=""
+              if [[ -n "${CONSOLE_TOKEN}" ]]; then
+                  AUTH_HEADER="Authorization: Bearer ${CONSOLE_TOKEN}"
+              fi
               curl -s -m 15 -X POST "${CONSOLE_URL}/api/drop" \
                    -H "Content-Type: application/json" \
+                   ${AUTH_HEADER:+-H "$AUTH_HEADER"} \
                    -d @"${OUT_JSON}" >/dev/null 2>&1 || true
           fi
 

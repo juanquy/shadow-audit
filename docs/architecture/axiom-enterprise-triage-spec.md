@@ -161,31 +161,31 @@ flowchart LR
 ```
 
 ### Phase 1: Feature Harvester & Readiness Gate (2 Days)
-- [ ] Create `shadow_audit/triage/__init__.py`.
-- [ ] Implement `shadow_audit/triage/features.py`: Maps `audit_results.json` findings to normalized 32-dim vector.
-- [ ] Implement `shadow_audit/triage/gate.py`: Evaluates fleet size, disposition counts, class balance, and emits readiness telemetry.
-- [ ] Unit tests for feature extraction and gate math.
+- [x] Create `shadow_audit/triage/__init__.py`.
+- [x] Implement `shadow_audit/triage/features.py`: Maps `audit_results.json` findings to normalized 32-dim vector.
+- [x] Implement `shadow_audit/triage/gate.py`: Evaluates fleet size, disposition counts, class balance, and emits readiness telemetry.
+- [x] Unit tests for feature extraction and gate math.
 
 ### Phase 2: AXIOM Adjudication Core & CPU Engine (3 Days)
-- [ ] Implement `shadow_audit/triage/model.py`: 4-stream slot-attention architecture.
-- [ ] Implement `shadow_audit/triage/engine.py`: CPU-optimized inference runner with zero cloud dependencies.
-- [ ] Implement forensic string generator linking highest attention weights to human-readable explanations.
-- [ ] Unit tests asserting model determinism, parameter freezing, and hash verification.
+- [x] Implement `shadow_audit/triage/model.py`: 4-stream slot-attention architecture.
+- [x] Implement `shadow_audit/triage/engine.py`: CPU-optimized inference runner with zero cloud dependencies.
+- [x] Implement forensic string generator linking highest attention weights to human-readable explanations.
+- [x] Unit tests asserting model determinism, parameter freezing, and hash verification.
 
 ### Phase 3: Consolidator Integration & CLI Gating (2 Days)
-- [ ] Update `shadow_audit/consolidator.py` to optionally execute triage if enabled in policy/license.
-- [ ] Emit `analyst_queue.json` alongside `company_ai_bom.json` without modifying Pivot B compliance seals.
-- [ ] Add CLI commands: `shadow_audit triage status`, `shadow_audit triage enable`, `shadow_audit triage queue`.
+- [x] Update `shadow_audit/consolidator.py` to optionally execute triage if enabled in policy/license.
+- [x] Emit `analyst_queue.json` alongside `company_ai_bom.json` without modifying Pivot B compliance seals.
+- [x] Add CLI commands: `shadow_audit triage status`, `shadow_audit triage enable`, `shadow_audit triage queue`, `shadow_audit triage train`.
 
 ### Phase 4: Enterprise Dashboard & Stream Visualizer (2 Days)
-- [ ] Update [`dashboard/index.html`](file:///media/juanquy/Dev/dev/shadow-audit/dashboard/index.html) with an **Enterprise Triage** panel.
-- [ ] Add SVG/CSS stream attention flow showing the 4 data pipes converging.
-- [ ] Add click-to-expand forensic detail for prioritized endpoints.
+- [x] Update [`dashboard/index.html`](file:///media/juanquy/Dev/dev/shadow-audit/dashboard/index.html) with an **Enterprise Triage** panel.
+- [x] Add SVG/CSS stream attention flow showing the 4 data pipes converging.
+- [x] Add click-to-expand forensic detail for prioritized endpoints.
 
 ### Phase 5: Verification, SLAs & Documentation (1 Day)
-- [ ] Create `tests/test_triage_engine.py` (asserting <0.15ms latency, memory <40MB, zero egress).
-- [ ] Add Enterprise Tier commercial licensing validation in `shadow_audit/licensing.py`.
-- [ ] Update product documentation and architecture spine.
+- [x] Create `tests/test_triage_engine.py` (asserting <0.15ms latency, memory <40MB, zero egress).
+- [x] Add Enterprise Tier commercial licensing validation in `shadow_audit/licensing.py`.
+- [x] Update product documentation and architecture spine.
 
 ---
 

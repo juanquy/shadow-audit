@@ -1,0 +1,49 @@
+ShadowAudit Dual Open-Core License Agreement
+==============================================
+
+ShadowAudit is distributed under a dual-licensing model:
+
+1. CORE LOCAL WORKSTATION SCANNER (MIT LICENSE)
+----------------------------------------------
+The core endpoint scanner, multi-surface inspection engine (processes, MCP configuration,
+browser extensions, local AI runtimes), single-workstation reporting, and CycloneDX AI-BOM
+generation components of this codebase are licensed under the MIT License:
+
+Copyright (c) 2026 Virgee LLC
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+2. ENTERPRISE COMMERCIAL FEATURES (VIRGEE COMMERCIAL SOFTWARE LICENSE)
+---------------------------------------------------------------------
+The Central Governance Appliance (`shadow_audit.server`), Multi-Workstation Fleet
+Consolidation (`shadow_audit.consolidator`), AXIOM Enterprise Neural Slot-Attention Triage
+and Retraining (`shadow_audit.triage`), and MDM Fleet Packaging tools (`deploy/`) are
+proprietary commercial software.
+
+Usage of these enterprise components requires an authorized, cryptographically signed
+offline Ed25519 license key (`SA2`) or an active commercial subscription issued by
+Virgee LLC (https://sai.freshbeats.ai).
+
+- Community Tier: Free evaluation authorized for up to 5 fleet seats.
+- Startup Tier: Authorized for up to 25 seats.
+- Growth Tier: Authorized for up to 100 seats.
+- Enterprise / Partner Tier: Custom seat allocations and air-gapped compliance seals.
+
+For licensing inquiries, custom enterprise terms, or commercial support, contact:
+licensing@virgee.ai or visit https://sai.freshbeats.ai

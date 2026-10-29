@@ -60,6 +60,7 @@ def test_package_intunewin_creation_and_cryptographic_verification(tmp_path: Pat
         content_files = [name for name in namelist if name.startswith("Contents/")]
         assert len(content_files) == 1
         content_name = content_files[0]
+        assert content_name == "Contents/install.ps1.intunewin"
 
         manifest_xml_bytes = outer_zf.read("Metadata/Detection.xml")
         ciphertext = outer_zf.read(content_name)

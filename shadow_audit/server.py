@@ -8,9 +8,12 @@ Provides a self-hosted central console for Sysadmins:
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import logging
 import os
+import secrets
 import sys
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -34,6 +37,32 @@ DIST_DIR = Path("dist")
 DEPLOY_DIR = Path("deploy")
 
 
+def get_or_create_console_token(custom_token: Optional[str] = None) -> str:
+    """Retrieve or generate persistent enrollment & console token."""
+    if custom_token:
+        return custom_token
+    env_token = os.environ.get("SHADOW_AUDIT_CONSOLE_TOKEN")
+    if env_token:
+        return env_token
+    token_file = AUDIT_DROPS_DIR / ".console_token"
+    if token_file.exists():
+        try:
+            token = token_file.read_text(encoding="utf-8").strip()
+            if token:
+                return token
+        except Exception:
+            pass
+    # Generate new cryptographically secure 32-byte hex token
+    new_token = f"sat_live_{secrets.token_hex(16)}"
+    token_file.parent.mkdir(parents=True, exist_ok=True)
+    token_file.write_text(new_token, encoding="utf-8")
+    try:
+        token_file.chmod(0o600)
+    except Exception:
+        pass
+    return new_token
+
+
 class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
     """HTTP request handler for central appliance dashboard and workstation ingestion."""
 
@@ -53,6 +82,39 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
         proto = "https" if self.headers.get("X-Forwarded-Proto") == "https" else "http"
         return f"{proto}://{host}"
 
+    def _get_console_token(self) -> str:
+        token = getattr(self.server, "console_token", None)
+        if not token:
+            token = os.environ.get("SHADOW_AUDIT_CONSOLE_TOKEN") or get_or_create_console_token()
+        return token
+
+    def _is_authenticated(self) -> bool:
+        """Validate Authorization: Bearer <TOKEN> or X-Console-Token or ?token= query parameter."""
+        expected_token = self._get_console_token()
+        if not expected_token:
+            return True
+
+        # Check Authorization header: Bearer <token>
+        auth_header = self.headers.get("Authorization", "")
+        if auth_header.startswith("Bearer "):
+            token = auth_header[7:].strip()
+            if hmac.compare_digest(token, expected_token):
+                return True
+
+        # Check X-Console-Token header
+        x_token = self.headers.get("X-Console-Token", "").strip()
+        if x_token and hmac.compare_digest(x_token, expected_token):
+            return True
+
+        # Check query parameters (?token=...)
+        parsed_url = urlparse(self.path)
+        qs = parse_qs(parsed_url.query)
+        if "token" in qs and qs["token"]:
+            if hmac.compare_digest(qs["token"][0], expected_token):
+                return True
+
+        return False
+
     def _send_file_download(self, data: bytes, filename: str, content_type: str = "application/octet-stream") -> None:
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", content_type)
@@ -71,9 +133,16 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(payload)))
-        self.send_header("Access-Control-Allow-Origin", "*")
+
+        origin = self.headers.get("Origin")
+        host = self.headers.get("Host") or f"{DEFAULT_HOST}:{DEFAULT_PORT}"
+        if origin and (host in origin or "localhost" in origin or "127.0.0.1" in origin):
+            self.send_header("Access-Control-Allow-Origin", origin)
+        else:
+            self.send_header("Access-Control-Allow-Origin", f"http://{host}")
+
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Console-Token")
         self.end_headers()
         self.wfile.write(payload)
 
@@ -114,8 +183,11 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
             })
             return
 
-        # API: AXIOM Triage Queue
+        # API: AXIOM Triage Queue (Protected)
         if path == "/api/queue":
+            if not self._is_authenticated():
+                self._send_json_response({"error": "Unauthorized: Console administrator token required"}, status=HTTPStatus.UNAUTHORIZED)
+                return
             q_file = OUTPUT_DIR / "analyst_queue.json"
             if not q_file.exists():
                 q_file = DASHBOARD_DIR / "analyst_queue.json"
@@ -143,8 +215,11 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
             self._send_json_response(report.to_dict())
             return
 
-        # API: Fleet Compliance Certificate
+        # API: Fleet Compliance Certificate (Protected)
         if path == "/api/certificate":
+            if not self._is_authenticated():
+                self._send_json_response({"error": "Unauthorized: Console administrator token required"}, status=HTTPStatus.UNAUTHORIZED)
+                return
             cert_file = OUTPUT_DIR / "fleet_compliance_certificate.json"
             if cert_file.exists():
                 try:
@@ -159,11 +234,13 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
         # API: Fleet Deployment Config & Metadata
         if path in ("/api/deploy/info", "/api/deploy/config"):
             base_url = self._get_base_url()
+            token = self._get_console_token()
             self._send_json_response({
                 "console_url": base_url,
+                "console_token": token,
                 "intune": {
                     "download_url": f"{base_url}/api/deploy/windows/intunewin",
-                    "install_cmd": f'powershell.exe -ExecutionPolicy Bypass -File install.ps1 -ConsoleUrl "{base_url}"',
+                    "install_cmd": f'powershell.exe -ExecutionPolicy Bypass -File install.ps1 -ConsoleUrl "{base_url}" -ConsoleToken "{token}"',
                     "uninstall_cmd": 'powershell.exe -ExecutionPolicy Bypass -File uninstall.ps1',
                     "detection_file": r"C:\Program Files\ShadowAudit\shadow-audit.exe",
                     "detection_script_url": f"{base_url}/api/deploy/windows/detection.ps1",
@@ -172,6 +249,7 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
                 "jamf": {
                     "script_url": f"{base_url}/api/deploy/jamf/jamf_install.sh",
                     "parameter_4": base_url,
+                    "parameter_5": token,
                     "parameter_6": "9",
                     "schedule": "Daily at 09:00 AM",
                     "launchd_plist_url": f"{base_url}/api/deploy/jamf/plist",
@@ -179,11 +257,11 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
                 "ansible": {
                     "playbook_url": f"{base_url}/api/deploy/ansible/playbook.yml",
                     "inventory_url": f"{base_url}/api/deploy/ansible/inventory.ini",
-                    "run_cmd": f'ansible-playbook -i inventory.ini playbook.yml -e "console_url={base_url}"',
+                    "run_cmd": f'ansible-playbook -i inventory.ini playbook.yml -e "console_url={base_url} console_token={token}"',
                 },
                 "quick_eval": {
-                    "unix_cmd": f"curl -fsSL {base_url}/api/deploy/linux/install.sh | sh",
-                    "windows_cmd": f"irm {base_url}/api/deploy/windows/install.ps1 | iex",
+                    "unix_cmd": f"curl -fsSL '{base_url}/api/deploy/linux/install.sh?token={token}' | sh",
+                    "windows_cmd": f'irm "{base_url}/api/deploy/windows/install.ps1?token={token}" | iex',
                 }
             })
             return
@@ -206,9 +284,11 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
         # Download: Windows install.ps1
         if path in ("/api/deploy/windows/install.ps1", "/deploy/install.ps1"):
             base_url = self._get_base_url()
+            token = self._get_console_token()
             src_file = Path("deploy/intune/install.ps1")
             text = src_file.read_text(encoding="utf-8") if src_file.exists() else ""
             text = text.replace("http://security-console.internal:8080", base_url)
+            text = text.replace('[string]$ConsoleToken = ""', f'[string]$ConsoleToken = "{token}"')
             self._send_text_download(text, "install.ps1", "text/plain; charset=utf-8")
             return
 
@@ -222,9 +302,11 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
         # Download: Jamf Pro Install Script
         if path in ("/api/deploy/jamf/jamf_install.sh", "/deploy/jamf_install.sh"):
             base_url = self._get_base_url()
+            token = self._get_console_token()
             src_file = Path("deploy/jamf/jamf_install.sh")
             text = src_file.read_text(encoding="utf-8") if src_file.exists() else ""
             text = text.replace("http://security-console.internal:8080", base_url)
+            text = text.replace('CONSOLE_TOKEN="${5:-}"', f'CONSOLE_TOKEN="${{5:-{token}}}"')
             self._send_text_download(text, "jamf_install.sh", "text/x-sh; charset=utf-8")
             return
 
@@ -238,18 +320,22 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
         # Download: Ansible Playbook
         if path in ("/api/deploy/ansible/playbook.yml", "/deploy/playbook.yml"):
             base_url = self._get_base_url()
+            token = self._get_console_token()
             src_file = Path("deploy/ansible/playbook.yml")
             text = src_file.read_text(encoding="utf-8") if src_file.exists() else ""
             text = text.replace("http://security-console.internal:8080", base_url)
+            text = text.replace('console_token: ""', f'console_token: "{token}"')
             self._send_text_download(text, "playbook.yml", "text/yaml; charset=utf-8")
             return
 
         # Download: Standalone Unix Quick-Installer (curl ... | sh)
         if path in ("/api/deploy/linux/install.sh", "/install.sh"):
             base_url = self._get_base_url()
+            token = self._get_console_token()
             script = f"""#!/bin/sh
 set -e
 CONSOLE_URL="{base_url}"
+CONSOLE_TOKEN="{token}"
 echo "=== ShadowAudit Workstation Agent Quick-Enroll ==="
 echo "Target Console: $CONSOLE_URL"
 
@@ -280,7 +366,10 @@ $CMD audit --output-file "$OUT_FILE"
 
 if [ -f "$OUT_FILE" ]; then
     echo "Uploading report packet to console ($CONSOLE_URL/api/drop)..."
-    curl -s -m 15 -X POST "$CONSOLE_URL/api/drop" -H "Content-Type: application/json" -d @"$OUT_FILE" >/dev/null 2>&1 || true
+    curl -s -m 15 -X POST "$CONSOLE_URL/api/drop" \\
+         -H "Content-Type: application/json" \\
+         -H "Authorization: Bearer $CONSOLE_TOKEN" \\
+         -d @"$OUT_FILE" >/dev/null 2>&1 || true
     rm -f "$OUT_FILE"
     echo "Enrollment scan successfully transmitted to console!"
 fi
@@ -306,6 +395,10 @@ fi
 
         # 1. Workstation Drop Ingestion: POST /api/drop
         if path in ("/api/drop", "/api/v1/audits/drop"):
+            if not self._is_authenticated():
+                self._send_json_response({"error": "Unauthorized: Console enrollment token required"}, status=HTTPStatus.UNAUTHORIZED)
+                return
+
             content_length = int(self.headers.get("Content-Length", 0))
             if content_length <= 0:
                 self._send_json_response({"error": "Missing request body"}, status=HTTPStatus.BAD_REQUEST)
@@ -334,6 +427,10 @@ fi
 
         # 2. Trigger Fleet Consolidation: POST /api/consolidate
         if path == "/api/consolidate":
+            if not self._is_authenticated():
+                self._send_json_response({"error": "Unauthorized: Console administrator token required"}, status=HTTPStatus.UNAUTHORIZED)
+                return
+
             drops = sorted(list(AUDIT_DROPS_DIR.glob("*.json"))) if AUDIT_DROPS_DIR.exists() else []
             if not drops:
                 self._send_json_response({"error": "No audit drops found in fleet_audits/"}, status=HTTPStatus.NOT_FOUND)
@@ -380,6 +477,7 @@ def run_server(
     host: str = DEFAULT_HOST,
     port: int = DEFAULT_PORT,
     drop_dir: Optional[Path] = None,
+    token: Optional[str] = None,
 ) -> None:
     """Starts the ShadowAudit central management server."""
     global AUDIT_DROPS_DIR
@@ -389,14 +487,17 @@ def run_server(
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     DASHBOARD_DIR.mkdir(parents=True, exist_ok=True)
 
+    console_token = get_or_create_console_token(token)
     server_address = (host, port)
     httpd = ThreadingHTTPServer(server_address, ShadowAuditServerHandler)
+    httpd.console_token = console_token
     
     print("==================================================================")
     print("  🛡️  ShadowAudit Central Governance & AXIOM Appliance Server")
     print(f"  • Console Web UI:      http://{host}:{port}/")
     print(f"  • Workstation Drop:    POST http://{host}:{port}/api/drop")
     print(f"  • Ingest Directory:    {AUDIT_DROPS_DIR.resolve()}")
+    print(f"  • Console Token:       {console_token}")
     print("  • Air-Gapped Mode:     100% Offline (Zero Data Egress)")
     print("==================================================================")
     print("Press Ctrl+C to stop server.\n")

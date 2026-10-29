@@ -1,9 +1,9 @@
 ---
 title: "ShadowAudit: Local-First Endpoint AI & MCP Governance Engine"
-version: "1.0.0"
-status: "draft"
+version: "2.0.0"
+status: "approved"
 created: "2026-10-22"
-updated: "2026-10-22"
+updated: "2026-10-29"
 author: "Juan & Antigravity (BMad PRD Specialist)"
 stakes: "Commercial Launch / Investment-Ready"
 target_market: "B2B SMB / Mid-Market Engineering Teams (10-250 devs) & vCISO/GRC Advisory Firms"
@@ -224,6 +224,6 @@ As of version `1.0.0-draft`, the underlying codebase has already achieved 100% o
 
 ## 10. Open Questions & Assumptions Index
 
-1. `[ASSUMPTION-01]` **MDM Execution Privileges**: Assumes that standard enterprise MDMs (Jamf/Intune) can run `collect_workstation.sh` with local read permissions across user home directories without triggering restrictive OS privacy prompts (TCC on macOS for non-protected folders).
-2. `[ASSUMPTION-02]` **Direct Vanta/Drata API Ingestion**: For v1, evidence delivery is accomplished via standard JSON/Markdown file upload into customer GRC compliance document repositories. Direct REST API pushing into Vanta/Drata can be delivered in v1.1 based on customer demand.
-3. `[OPEN-QUESTION-01]` **Windows Single-Binary Distribution**: Should Windows single-binary packaging use PyInstaller or a native Go wrapper to minimize anti-virus (Windows Defender SmartScreen) false-positive heuristics? *(Recommended for Sprint 1: Code-sign Windows binaries with an EV certificate).*
+1. `[ASSUMPTION-01]` **MDM Execution Privileges**: Assumes that standard enterprise MDMs (Jamf/Intune) can run workstation runners with local read permissions across user home directories without triggering restrictive OS privacy prompts (TCC on macOS for non-protected folders).
+2. `[ASSUMPTION-02]` **Direct Vanta/Drata API Ingestion**: For v1/v2, evidence delivery is accomplished via standard JSON/Markdown file upload into customer GRC compliance document repositories. Direct REST API pushing into Vanta/Drata can be delivered based on customer demand.
+3. `[RESOLVED-01]` **Windows & macOS Code Signing Pipeline**: Windows Authenticode (`signtool.exe`) and Apple Developer ID codesign & `notarytool` submission are integrated into `.github/workflows/release.yml`, packaging signed binaries into canonical Microsoft Intune `.intunewin` and macOS Jamf Pro distribution packages.
