@@ -16,7 +16,8 @@ ROOT_DIR = os.path.abspath(SPECPATH)
 datas = [
     (os.path.join(ROOT_DIR, 'config'), 'config'),
     (os.path.join(ROOT_DIR, 'inventory'), 'inventory'),
-    (os.path.join(ROOT_DIR, 'scripts'), 'scripts'),
+    # NOTE: scripts/ is intentionally NOT bundled. It contains vendor-only tooling
+    # (scripts/issue_license.py) that must never ship to customers.
 ]
 
 # Hidden imports to ensure all dynamic submodules are packaged
@@ -55,6 +56,14 @@ excludes = [
     'pytest',
     'sqlite3',
     'setuptools',
+    # Optional GPU triage backend (shadow_audit/triage/engine.py) is never shipped in the
+    # workstation binary; without these excludes PyInstaller bundles ~4.5 GB of CUDA libs.
+    'torch',
+    'torchvision',
+    'torchaudio',
+    'triton',
+    'axiom_engine',
+    'transformers',
 ]
 
 a = Analysis(

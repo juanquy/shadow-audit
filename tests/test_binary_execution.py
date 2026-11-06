@@ -100,37 +100,35 @@ def test_binary_aibom_and_compliance_subcommands(binary_path, tmp_path):
 
 
 def test_binary_offline_licensing(binary_path):
-    """Verify offline Ed25519 licensing creation and verification inside compiled binary."""
-    # 1. Create license via compiled binary
+    """The shipped binary can verify licenses but can never mint or accept forged ones."""
+    # 1. License issuance must not exist in the customer binary
     proc_create = subprocess.run(
-        [
-            str(binary_path),
-            "license",
-            "create",
-            "--company",
-            "Binary Airgap Inc",
-            "--tier",
-            "partner",
-            "--seats",
-            "500",
-        ],
+        [str(binary_path), "license", "create", "--company", "Freeloader", "--tier", "enterprise"],
         capture_output=True,
         text=True,
     )
-    assert proc_create.returncode == 0
-    lines = proc_create.stdout.splitlines()
-    key_line = [l for l in lines if l.startswith("SA2.")][0]
+    assert proc_create.returncode != 0
+    assert "SA2." not in proc_create.stdout
 
-    # 2. Verify license via compiled binary
+    # 2. A license signed with the compromised pre-rotation key must be rejected
+    import base64
+    import json as _json
+    from shadow_audit.licensing import sign_ed25519
+
+    payload = base64.urlsafe_b64encode(_json.dumps(
+        {"company": "Forger", "exp": "2099-01-01T00:00:00Z", "lic_id": "lic_x", "seats": 100000, "tier": "enterprise"},
+        separators=(",", ":"), sort_keys=True,
+    ).encode()).decode()
+    forged = f"SA2.{payload}.{sign_ed25519(f'SA2.{payload}'.encode(), 'gq_Qj9EjeSJq6dbg5NaZp5BbYPzJ7c2feCGULFiMRoA=')}"
+
     proc_verify = subprocess.run(
-        [str(binary_path), "license", "verify", "--key", key_line],
+        [str(binary_path), "license", "verify", "--key", forged],
         capture_output=True,
         text=True,
     )
     assert proc_verify.returncode == 0
-    assert "Company:     Binary Airgap Inc" in proc_verify.stdout
-    assert "Format:      SA2 (ed25519)" in proc_verify.stdout
-    assert "Status:      VALID" in proc_verify.stdout
+    assert "Status:      INVALID" in proc_verify.stdout
+    assert "revoked" in proc_verify.stdout.lower()
 
 
 def test_binary_peak_memory_rss_under_60mb(binary_path, tmp_path):

@@ -24,9 +24,13 @@ Edge-native Stripe Webhook receiver and Ed25519 `SA2` license key issuer deploye
 5. Go to **Settings** > **Triggers** > **Custom Domains**:
    - Click **Add Custom Domain** and enter: `sai.freshbeats.ai`.
 6. Go to **Settings** > **Variables and Secrets**:
-   - `STRIPE_WEBHOOK_SECRET` = `whsec_<YOUR_SECRET>` (stored encrypted in Cloudflare Secrets)
+   - `VENDOR_ED25519_PRIVKEY` = base64 Ed25519 seed (**required**; vendor custody only, never commit)
+   - `STRIPE_WEBHOOK_SECRET` = `whsec_<YOUR_SECRET>` (**required**; stored encrypted in Cloudflare Secrets)
    - `STRIPE_SECRET_KEY` = `sk_live_<YOUR_KEY>` (your Stripe secret key)
    - `RESEND_API_KEY` (optional) = `re_<YOUR_KEY>` (for automated emails)
+
+> The Worker fails closed (HTTP 503) if `VENDOR_ED25519_PRIVKEY` or `STRIPE_WEBHOOK_SECRET` is missing.
+> There is no built-in fallback signing key.
 
 ---
 
@@ -39,6 +43,7 @@ npx wrangler deploy
 
 Set your secrets via Wrangler:
 ```bash
+npx wrangler secret put VENDOR_ED25519_PRIVKEY
 npx wrangler secret put STRIPE_WEBHOOK_SECRET
 npx wrangler secret put STRIPE_SECRET_KEY
 ```

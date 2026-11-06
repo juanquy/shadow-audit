@@ -117,7 +117,7 @@
   - [x] Verifies tokens formatted as `SA1.<payload_b64>.<signature>` using HMAC-SHA256 without network calls.
   - [x] Enforces expiration timestamps and commercial seat tiers (`startup`, `growth`, `partner`).
   - [x] Rejects tampered, malformed, or expired keys cleanly.
-  - [x] Provides CLI commands `license create` and `license verify`.
+  - [x] Provides CLI command `license verify` (issuance is vendor-only via `scripts/issue_license.py`; SA1 retired 2026-11-06).
 - **Traceability:** `FR-LIC-01` through `FR-LIC-03`.
 
 ---

@@ -115,9 +115,9 @@ python -m shadow_audit consolidate --dir ./fleet_audits --triage
 python -m shadow_audit triage status
 python -m shadow_audit triage queue
 
-# 9. Generate or verify offline license keys (Airgapped Ed25519):
-python -m shadow_audit license create --company "Acme Corp" --tier growth --seats 50 --format SA2
+# 9. Verify an offline license key (Airgapped Ed25519):
 python -m shadow_audit license verify --key "<KEY>"
+# (Licenses are issued by the vendor only -- see scripts/issue_license.py; the CLI cannot mint them.)
 ```
 
 ---
@@ -148,9 +148,9 @@ open dashboard/index.html       # macOS
 ## Commercial Licensing Architecture
 
 ShadowAudit uses **offline asymmetric Ed25519 cryptographic tokens (`SA2`)** with zero network call-home:
-- The public verification key is embedded in client binaries; private signing keys reside strictly in airgapped vendor key custody.
+- The public verification key is embedded in client binaries; the private signing key exists only as a Cloudflare Worker secret and in offline vendor custody. There is no fallback key in the codebase, and the CLI has no `license create` command.
 - Distributed binaries can be executed in airgapped environments without any reverse-engineering risk of licensing secrets.
-- Full backwards compatibility with legacy symmetric tokens (`SA1`).
+- Legacy symmetric `SA1` tokens are retired and rejected (their shared secret had to ship in every client).
 
 | Tier | Capacity | Intended Audience |
 | :--- | :--- | :--- |

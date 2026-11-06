@@ -1,18 +1,29 @@
 """Tests for offline licensing and multi-workstation fleet consolidation."""
+import base64
+import hashlib
+import hmac
 import json
 from pathlib import Path
 
+import pytest
+
 from shadow_audit.consolidator import consolidate_fleet_audits, render_fleet_compliance_markdown
-from shadow_audit.licensing import generate_license_key, verify_license_key
+from shadow_audit.licensing import generate_license_key, sign_ed25519, verify_license_key
+
+from conftest import make_keypair
+
+# Private half of the retired keypair that was committed to git before 2026-11-06.
+# It is public knowledge now, so it must never validate a license again.
+_COMPROMISED_OLD_PRIVKEY = "gq_Qj9EjeSJq6dbg5NaZp5BbYPzJ7c2feCGULFiMRoA="
 
 
-def test_offline_license_generation_and_verification():
-    # 1. Test SA2 (Ed25519 asymmetric default)
+def test_offline_license_generation_and_verification(vendor_keypair):
     key_sa2 = generate_license_key(
         company_name="Acme Health AI",
         tier="growth",
         seat_limit=100,
         expires_at_iso="2030-01-01T00:00:00Z",
+        private_key=vendor_keypair.private_b64,
     )
     assert key_sa2.startswith("SA2.")
 
@@ -25,8 +36,7 @@ def test_offline_license_generation_and_verification():
     assert info_sa2.algorithm == "ed25519"
 
     # Tampered SA2 key should fail
-    tampered_sa2 = key_sa2[:-4] + "ABCD"
-    bad_sa2 = verify_license_key(tampered_sa2)
+    bad_sa2 = verify_license_key(key_sa2[:-4] + "ABCD")
     assert bad_sa2.is_valid is False
     assert "tampered" in bad_sa2.status_message.lower()
 
@@ -34,34 +44,63 @@ def test_offline_license_generation_and_verification():
     expired_sa2 = generate_license_key(
         company_name="Acme Health AI",
         expires_at_iso="2020-01-01T00:00:00Z",
+        private_key=vendor_keypair.private_b64,
     )
     exp_info = verify_license_key(expired_sa2)
     assert exp_info.is_valid is False
     assert "expired" in exp_info.status_message.lower()
 
-    # 2. Test SA1 (HMAC backwards compatibility)
-    key_sa1 = generate_license_key(
-        company_name="Legacy Corp",
-        tier="startup",
-        seat_limit=25,
-        expires_at_iso="2030-01-01T00:00:00Z",
-        version="SA1",
+
+# ------------------------------------------------------------------------------------
+# Forgery regression tests (each reproduces a bypass found in the 2026-11-06 review)
+# ------------------------------------------------------------------------------------
+
+def test_generation_refuses_without_private_key(monkeypatch):
+    """There must be no built-in fallback signing key."""
+    monkeypatch.delenv("SHADOW_AUDIT_LICENSE_PRIVKEY", raising=False)
+    with pytest.raises(RuntimeError, match="signing key"):
+        generate_license_key(company_name="Freeloader", tier="enterprise", seat_limit=100000)
+
+
+def test_license_signed_with_compromised_old_key_is_rejected():
+    payload = json.dumps(
+        {"company": "Forger", "exp": "2099-01-01T00:00:00Z", "lic_id": "lic_x", "seats": 100000, "tier": "enterprise"},
+        separators=(",", ":"), sort_keys=True,
     )
-    assert key_sa1.startswith("SA1.")
+    b64 = base64.urlsafe_b64encode(payload.encode()).decode()
+    forged = f"SA2.{b64}.{sign_ed25519(f'SA2.{b64}'.encode(), _COMPROMISED_OLD_PRIVKEY)}"
 
-    info_sa1 = verify_license_key(key_sa1)
-    assert info_sa1.is_valid is True
-    assert info_sa1.company_name == "Legacy Corp"
-    assert info_sa1.tier == "startup"
-    assert info_sa1.seat_limit == 25
-    assert info_sa1.key_version == "SA1"
-    assert info_sa1.algorithm == "hmac-sha256"
+    info = verify_license_key(forged)
+    assert info.is_valid is False
+    assert "revoked" in info.status_message.lower()
 
-    # Tampered SA1 key should fail
-    tampered_sa1 = key_sa1[:-4] + "WXYZ"
-    bad_sa1 = verify_license_key(tampered_sa1)
-    assert bad_sa1.is_valid is False
-    assert "tampered" in bad_sa1.status_message.lower()
+
+def test_public_key_env_override_is_ignored(monkeypatch):
+    """Setting SHADOW_AUDIT_LICENSE_PUBKEY to an attacker key must not make their licenses valid."""
+    attacker = make_keypair()
+    monkeypatch.setenv("SHADOW_AUDIT_LICENSE_PUBKEY", attacker.public_b64)
+    forged = generate_license_key("Forger", "enterprise", 100000, "2099-01-01T00:00:00Z",
+                                  private_key=attacker.private_b64)
+    assert verify_license_key(forged).is_valid is False
+
+
+def test_sa1_hmac_licenses_are_rejected():
+    """SA1's shared secret shipped in every client, so SA1 tokens must never validate."""
+    old_secret = "shadowaudit-airgapped-license-v1-seal-2026"
+    payload = base64.urlsafe_b64encode(
+        json.dumps({"company": "Forger", "exp": "2099-01-01T00:00:00Z", "seats": 100000, "tier": "enterprise"}).encode()
+    ).decode()
+    sig = base64.urlsafe_b64encode(hmac.new(old_secret.encode(), payload.encode(), hashlib.sha256).digest()).decode()
+    info = verify_license_key(f"SA1.{payload}.{sig}")
+    assert info.is_valid is False
+    assert "sa1" in info.status_message.lower()
+
+
+def test_customer_cli_cannot_create_licenses():
+    from shadow_audit.cli import build_parser
+
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(["license", "create", "--company", "X", "--tier", "enterprise"])
 
 
 def test_fleet_consolidation(tmp_path):
@@ -123,103 +162,57 @@ def test_fleet_consolidation(tmp_path):
 
 
 def test_ed25519_custom_keypair_isolation():
-    """Verify that an arbitrary independent Ed25519 keypair can sign and verify."""
-    from cryptography.hazmat.primitives.asymmetric import ed25519
-    from cryptography.hazmat.primitives import serialization
-    import base64
-
-    custom_priv = ed25519.Ed25519PrivateKey.generate()
-    custom_pub = custom_priv.public_key()
-
-    priv_b64 = base64.urlsafe_b64encode(
-        custom_priv.private_bytes(
-            encoding=serialization.Encoding.Raw,
-            format=serialization.PrivateFormat.Raw,
-            encryption_algorithm=serialization.NoEncryption(),
-        )
-    ).decode("utf-8")
-
-    pub_b64 = base64.urlsafe_b64encode(
-        custom_pub.public_bytes(
-            encoding=serialization.Encoding.Raw,
-            format=serialization.PublicFormat.Raw,
-        )
-    ).decode("utf-8")
-
+    """A license signed by an independent keypair verifies only against that keypair."""
+    custom = make_keypair()
     key = generate_license_key(
         company_name="Isolated Corp",
         tier="partner",
         seat_limit=999,
-        private_key=priv_b64,
-        version="SA2",
+        private_key=custom.private_b64,
     )
 
     # Verifying with matching custom pubkey succeeds
-    valid_info = verify_license_key(key, public_key=pub_b64)
+    valid_info = verify_license_key(key, public_key=custom.public_b64)
     assert valid_info.is_valid is True
     assert valid_info.company_name == "Isolated Corp"
     assert valid_info.tier == "partner"
     assert valid_info.seat_limit == 999
 
-    # Verifying with default vendor pubkey fails because keys don't match
+    # Verifying with the embedded vendor pubkey fails because keys don't match
     mismatch_info = verify_license_key(key)
     assert mismatch_info.is_valid is False
     assert "tampered" in mismatch_info.status_message.lower()
 
 
-def test_cli_license_subcommands(capsys):
-    """Verify CLI license create and verify commands for SA2 and SA1."""
+def test_cli_license_verify(capsys, vendor_keypair):
+    """Customer CLI verifies vendor-issued SA2 licenses."""
     import argparse
     from shadow_audit.cli import cmd_license
 
-    # 1. CLI create SA2
-    args_create_sa2 = argparse.Namespace(
-        action="create",
-        company="CLI Test Org",
-        tier="growth",
-        seats=50,
-        expires="2035-12-31T23:59:59Z",
-        version="SA2",
-    )
-    cmd_license(args_create_sa2)
-    captured = capsys.readouterr().out
-    assert "Generated Offline License Key for 'CLI Test Org':" in captured
-    assert "SA2." in captured
-    key_line = [line for line in captured.splitlines() if line.startswith("SA2.")][0]
+    key = generate_license_key("CLI Test Org", "growth", 50, "2035-12-31T23:59:59Z",
+                               private_key=vendor_keypair.private_b64)
+    cmd_license(argparse.Namespace(action="verify", key=key))
+    out = capsys.readouterr().out
+    assert "Company:     CLI Test Org" in out
+    assert "Format:      SA2 (ed25519)" in out
+    assert "Status:      VALID" in out
 
-    # 2. CLI verify SA2
-    args_verify_sa2 = argparse.Namespace(
-        action="verify",
-        key=key_line,
-    )
-    cmd_license(args_verify_sa2)
-    captured_verify = capsys.readouterr().out
-    assert "Company:     CLI Test Org" in captured_verify
-    assert "Format:      SA2 (ed25519)" in captured_verify
-    assert "Status:      VALID" in captured_verify
 
-    # 3. CLI create SA1
-    args_create_sa1 = argparse.Namespace(
-        action="create",
-        company="CLI Legacy Org",
-        tier="startup",
-        seats=10,
-        expires="2035-12-31T23:59:59Z",
-        version="SA1",
-    )
-    cmd_license(args_create_sa1)
-    captured_sa1 = capsys.readouterr().out
-    assert "SA1." in captured_sa1
-    key_line_sa1 = [line for line in captured_sa1.splitlines() if line.startswith("SA1.")][0]
+def test_vendor_issue_script(capsys, vendor_keypair, monkeypatch):
+    """scripts/issue_license.py issues keys that verify against the embedded public key."""
+    import importlib.util
 
-    # 4. CLI verify SA1
-    args_verify_sa1 = argparse.Namespace(
-        action="verify",
-        key=key_line_sa1,
+    spec = importlib.util.spec_from_file_location(
+        "issue_license", Path(__file__).resolve().parent.parent / "scripts" / "issue_license.py"
     )
-    cmd_license(args_verify_sa1)
-    captured_verify_sa1 = capsys.readouterr().out
-    assert "Company:     CLI Legacy Org" in captured_verify_sa1
-    assert "Format:      SA1 (hmac-sha256)" in captured_verify_sa1
-    assert "Status:      VALID" in captured_verify_sa1
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    assert mod.main(["--company", "Partner Co", "--tier", "partner", "--seats", "10"]) == 2  # no key
+
+    monkeypatch.setenv("SHADOW_AUDIT_LICENSE_PRIVKEY", vendor_keypair.private_b64)
+    capsys.readouterr()
+    assert mod.main(["--company", "Partner Co", "--tier", "partner", "--seats", "10"]) == 0
+    key = capsys.readouterr().out.strip().splitlines()[0]
+    assert verify_license_key(key).is_valid is True
 

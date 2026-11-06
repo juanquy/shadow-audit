@@ -10,8 +10,16 @@ const SHADOW_AUDIT_PRICES = {
   "price_1UVcjP2aItc9d3fFkLozVGGL": { tier: "enterprise", seats: 500 },
 };
 
-// Default Vendor Dev Private Key (Seed) - Override via CF Worker Secret VENDOR_ED25519_PRIVKEY
-const DEFAULT_VENDOR_PRIVKEY_B64 = "gq_Qj9EjeSJq6dbg5NaZp5BbYPzJ7c2feCGULFiMRoA=";
+// The Ed25519 signing key is supplied ONLY via the Worker secret VENDOR_ED25519_PRIVKEY.
+// There is deliberately no fallback key: if the secret is missing, issuance fails closed.
+
+// Constant-time string comparison to avoid timing side channels on signature checks.
+function timingSafeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
 
 // ------------------------------------------------------------------------------
 // Helper: URL-safe Base64 Encoding
@@ -74,7 +82,7 @@ async function verifyStripeSignature(rawBody, sigHeader, webhookSecret) {
   const hashArray = Array.from(new Uint8Array(signatureBuffer));
   const computedHex = hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
 
-  return computedHex === expectedSig;
+  return timingSafeEqual(computedHex, expectedSig);
 }
 
 // ------------------------------------------------------------------------------
@@ -104,7 +112,10 @@ async function generateEd25519LicenseKey(companyName, tier, seats, expiresAtIso,
   const messageToSign = encoder.encode(`SA2.${b64Payload}`);
 
   // Import raw 32-byte Ed25519 seed into PKCS#8 envelope
-  const rawSeed = base64UrlDecode(privKeyB64 || DEFAULT_VENDOR_PRIVKEY_B64);
+  if (!privKeyB64) {
+    throw new Error("VENDOR_ED25519_PRIVKEY secret is not configured");
+  }
+  const rawSeed = base64UrlDecode(privKeyB64);
   const pkcs8Prefix = new Uint8Array([
     0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70,
     0x04, 0x22, 0x04, 0x20,
@@ -153,15 +164,22 @@ export default {
       const sigHeader = request.headers.get("Stripe-Signature");
       const webhookSecret = env.STRIPE_WEBHOOK_SECRET;
 
+      // Fail closed: never process unsigned webhooks or issue with a missing signing key.
+      if (!webhookSecret || !env.VENDOR_ED25519_PRIVKEY) {
+        console.error("Worker misconfigured: STRIPE_WEBHOOK_SECRET or VENDOR_ED25519_PRIVKEY missing");
+        return new Response(JSON.stringify({ error: "License issuer not configured" }), {
+          status: 503,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+
       // Verify Stripe signature
-      if (webhookSecret) {
-        const isValid = await verifyStripeSignature(rawBody, sigHeader, webhookSecret);
-        if (!isValid) {
-          return new Response(JSON.stringify({ error: "Invalid Stripe signature" }), {
-            status: 400,
-            headers: { "Content-Type": "application/json" },
-          });
-        }
+      const isValid = await verifyStripeSignature(rawBody, sigHeader, webhookSecret);
+      if (!isValid) {
+        return new Response(JSON.stringify({ error: "Invalid Stripe signature" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
       }
 
       let event;
@@ -226,7 +244,7 @@ export default {
           env.VENDOR_ED25519_PRIVKEY
         );
 
-        console.log(`[LICENSE ISSUED] Org: ${companyName} | Tier: ${tierInfo.tier} | Key: ${licenseKey}`);
+        console.log(`[LICENSE ISSUED] Org: ${companyName} | Tier: ${tierInfo.tier} | Session: ${session.id}`);
 
         // Store in Cloudflare KV if bound
         if (env.LICENSES_KV) {

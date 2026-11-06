@@ -95,14 +95,14 @@ def test_strict_seat_limit_enforcement_raises_permission_error(tmp_path: Path):
     assert "exceed authorized seat limit of 5" in str(exc_info.value)
 
 
-def test_enterprise_tier_keygen_and_verification():
+def test_enterprise_tier_keygen_and_verification(vendor_keypair):
     """Verify enterprise tier license generation and parsing."""
     key = generate_license_key(
         company_name="Global Enterprise Inc",
         tier="enterprise",
         seat_limit=1000,
         expires_at_iso="2029-12-31T23:59:59Z",
-        version="SA2",
+        private_key=vendor_keypair.private_b64,
     )
     info = verify_license_key(key)
     assert info.is_valid is True

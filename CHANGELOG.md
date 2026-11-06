@@ -4,6 +4,23 @@ All notable changes to ShadowAudit will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+- **Rotated the Ed25519 license signing keypair.** The previous private key was committed to
+  source control and embedded in the Worker as a fallback, allowing anyone to mint valid licenses.
+  Licenses signed with the old key are now rejected as "revoked".
+- Removed `license create` from the customer CLI; issuance moved to vendor-only
+  `scripts/issue_license.py` (not bundled into binaries).
+- Removed every built-in/default private key. Signing now requires `SHADOW_AUDIT_LICENSE_PRIVKEY`
+  (vendor tooling) or the `VENDOR_ED25519_PRIVKEY` Worker secret.
+- Verification key can no longer be overridden via `SHADOW_AUDIT_LICENSE_PUBKEY`.
+- Retired SA1 (HMAC) licenses; they are rejected because the shared secret shipped in every client.
+- Worker now fails closed if the signing key or Stripe webhook secret is missing, uses a
+  constant-time signature comparison, and no longer logs license keys.
+- PyInstaller spec no longer bundles `scripts/` and explicitly excludes the optional torch/CUDA
+  triage backend (which had inflated the build to >4 GB and broke packaging).
+
 ## [2.0.0] - 2026-10-29
 
 ### Added

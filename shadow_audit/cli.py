@@ -239,7 +239,7 @@ def cmd_notify(args: argparse.Namespace) -> None:
 
 
 from .consolidator import consolidate_fleet_audits, render_fleet_compliance_markdown
-from .licensing import generate_license_key, verify_license_key
+from .licensing import verify_license_key
 from .policy import set_triage_policy
 
 
@@ -527,20 +527,12 @@ def cmd_disposition(args: argparse.Namespace) -> None:
 
 
 def cmd_license(args: argparse.Namespace) -> None:
-    """Generate or inspect an offline license key."""
-    if args.action == "create":
-        version = getattr(args, "version", "SA2")
-        key = generate_license_key(
-            company_name=args.company,
-            tier=args.tier,
-            seat_limit=args.seats,
-            expires_at_iso=args.expires,
-            version=version,
-        )
-        print(f"Generated Offline License Key for '{args.company}':\n")
-        print(key)
-        print(f"\nTier: {args.tier} | Seats: {args.seats} | Expires: {args.expires} | Format: {version}")
-    elif args.action == "verify":
+    """Inspect and verify an offline license key.
+
+    License issuance is intentionally absent from the customer-facing CLI; vendors use
+    scripts/issue_license.py with the private key held in vendor custody.
+    """
+    if args.action == "verify":
         info = verify_license_key(args.key)
         print(f"Company:     {info.company_name}")
         print(f"License ID:  {info.license_id}")
@@ -622,16 +614,8 @@ def build_parser() -> argparse.ArgumentParser:
     de.add_argument("--out", default="audit_output/disposition_training.jsonl")
     disp.set_defaults(func=cmd_disposition)
 
-    lic = sub.add_parser("license", help="Create or verify offline airgapped license keys")
+    lic = sub.add_parser("license", help="Verify offline airgapped license keys")
     lic_sub = lic.add_subparsers(dest="action", required=True)
-    
-    lic_create = lic_sub.add_parser("create", help="Generate a new signed offline license key")
-    lic_create.add_argument("--company", required=True, help="Company name")
-    lic_create.add_argument("--tier", default="startup", choices=["startup", "growth", "enterprise", "partner"], help="License tier")
-    lic_create.add_argument("--seats", type=int, default=25, help="Maximum seats")
-    lic_create.add_argument("--expires", default="2027-12-31T23:59:59Z", help="Expiry ISO timestamp")
-    lic_create.add_argument("--format", default="SA2", choices=["SA2", "SA1"], dest="version", help="License key format (SA2 Ed25519 or SA1 HMAC)")
-    lic_create.set_defaults(func=cmd_license)
 
     lic_verify = lic_sub.add_parser("verify", help="Inspect and verify an offline license key")
     lic_verify.add_argument("--key", required=True, help="License key string to verify")
