@@ -115,7 +115,8 @@ python -m shadow_audit consolidate --dir ./fleet_audits --triage
 python -m shadow_audit triage status
 python -m shadow_audit triage queue
 
-# 9. Verify an offline license key (Airgapped Ed25519):
+# 9. Activate or verify an offline license key (Airgapped Ed25519):
+python -m shadow_audit license activate "<KEY>"
 python -m shadow_audit license verify --key "<KEY>"
 # (Licenses are issued by the vendor only -- see scripts/issue_license.py; the CLI cannot mint them.)
 ```
@@ -166,7 +167,7 @@ Instant checkout and license issuance available at **[`sai.freshbeats.ai`](https
 
 ## Testing & Verification
 
-Run the full automated test suite (74 unit, integration, seal determinism, triage, licensing, MDM packager, and binary execution tests):
+Run the full automated test suite (81 unit, integration, seal determinism, triage, licensing, MDM packager, server security, and binary execution tests):
 
 ```bash
 python -m pytest tests -v

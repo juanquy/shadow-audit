@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   constant-time signature comparison, and no longer logs license keys.
 - PyInstaller spec no longer bundles `scripts/` and explicitly excludes the optional torch/CUDA
   triage backend (which had inflated the build to >4 GB and broke packaging).
+- **Console Server Hardening (`shadow_audit/server.py`)**:
+  - Fixed `/dist/` and static path traversal so requests cannot escape `dist/` or `dashboard/`.
+  - Separated administrator `console_token` (`sat_live_*`) from write-only workstation `ingest_token` (`sat_drop_*`) so enrolled endpoints can only `POST /api/drop` and cannot trigger consolidation or read fleet queues.
+  - Required token authentication on `/api/deploy/*` endpoints and capped `POST /api/drop` body size at 2 MB.
+- **Agent Telemetry & Fleet Consolidation Fixes**:
+  - Added `--output-file` (`-o`) and `--out-dir` to `shadow-audit audit` and included top-level `host` and `aibom` fields in `audit_results.json` so multi-host drops do not collide on company name.
+  - Fixed Windows Intune `install.ps1` runner to pass `--output-file "$OutJson"`.
+  - Added `shadow-audit license activate "<KEY>"` to persist activated offline licenses for automatic use during `consolidate` and `serve`.
+  - Updated `.github/workflows/release.yml` to replace retired `macos-13` runner with `macos-15-intel` and move signing secrets to job-level `env`.
 
 ## [2.0.0] - 2026-10-29
 

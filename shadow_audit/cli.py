@@ -66,7 +66,7 @@ def execute_full_audit(policy: Policy, inventory: Dict[str, Any]) -> tuple[Dict[
 
     # Aggregate all findings
     all_findings = proc_findings + mcp_findings + local_findings + ext_findings
-    audit_results = build_results(all_findings, company=company)
+    audit_results = build_results(all_findings, company=company, host=host)
 
     # Generate CycloneDX AI-BOM
     aibom_data = generate_aibom(
@@ -77,6 +77,7 @@ def execute_full_audit(policy: Policy, inventory: Dict[str, Any]) -> tuple[Dict[
         browser_extensions=extensions,
         process_findings=proc_findings,
     )
+    audit_results["aibom"] = aibom_data
 
     # Generate ISO 42001 / NIST AI RMF compliance attestation
     compliance_data = build_compliance_evidence(
@@ -105,21 +106,26 @@ def cmd_audit(args: argparse.Namespace) -> None:
     inventory = load_inventory()
     results, aibom_data, compliance_data = execute_full_audit(policy, inventory)
 
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out_dir = Path(args.out_dir) if getattr(args, "out_dir", None) else OUT_DIR
+    out_dir.mkdir(parents=True, exist_ok=True)
     DASH_DIR.mkdir(parents=True, exist_ok=True)
 
     # Write core audit files
-    json_path = write_json(results, OUT_DIR / "audit_results.json")
-    csv_path = write_csv(results, OUT_DIR / "audit_results.csv")
+    target_json = Path(args.output_file) if getattr(args, "output_file", None) else (out_dir / "audit_results.json")
+    target_json.parent.mkdir(parents=True, exist_ok=True)
+    json_path = write_json(results, target_json)
+    if target_json != (out_dir / "audit_results.json"):
+        write_json(results, out_dir / "audit_results.json")
+    csv_path = write_csv(results, out_dir / "audit_results.csv")
     write_json(results, DASH_DIR / "audit_results.json")
 
     # Write AI-BOM and Compliance artifacts
-    aibom_path = write_json(aibom_data, OUT_DIR / "ai_bom.json")
+    aibom_path = write_json(aibom_data, out_dir / "ai_bom.json")
     write_json(aibom_data, DASH_DIR / "ai_bom.json")
 
-    comp_json = write_json(compliance_data, OUT_DIR / "iso42001_evidence.json")
+    comp_json = write_json(compliance_data, out_dir / "iso42001_evidence.json")
     write_json(compliance_data, DASH_DIR / "iso42001_evidence.json")
-    comp_md_path = OUT_DIR / "iso42001_evidence.md"
+    comp_md_path = out_dir / "iso42001_evidence.md"
     comp_md_path.write_text(render_compliance_markdown(compliance_data), encoding="utf-8")
 
     s = results["summary"]
@@ -239,7 +245,7 @@ def cmd_notify(args: argparse.Namespace) -> None:
 
 
 from .consolidator import consolidate_fleet_audits, render_fleet_compliance_markdown
-from .licensing import verify_license_key
+from .licensing import load_activated_license, save_activated_license, verify_license_key
 from .policy import set_triage_policy
 
 
@@ -255,7 +261,7 @@ def cmd_consolidate(args: argparse.Namespace) -> None:
         print(f"No JSON audit files found in {in_dir}")
         sys.exit(1)
 
-    lic_info = verify_license_key(args.license) if args.license else None
+    lic_info = verify_license_key(args.license) if args.license else load_activated_license()
     company = args.company or (lic_info.company_name if lic_info and lic_info.company_name != "Unlicensed Organization" else "Acme Studio")
 
     out_dir = Path(args.out_dir) if args.out_dir else OUT_DIR
@@ -527,13 +533,14 @@ def cmd_disposition(args: argparse.Namespace) -> None:
 
 
 def cmd_license(args: argparse.Namespace) -> None:
-    """Inspect and verify an offline license key.
+    """Inspect, verify, or activate an offline license key.
 
     License issuance is intentionally absent from the customer-facing CLI; vendors use
     scripts/issue_license.py with the private key held in vendor custody.
     """
+    raw_key = getattr(args, "key", None) or getattr(args, "key_pos", None)
     if args.action == "verify":
-        info = verify_license_key(args.key)
+        info = verify_license_key(raw_key or "")
         print(f"Company:     {info.company_name}")
         print(f"License ID:  {info.license_id}")
         print(f"Tier:        {info.tier}")
@@ -541,6 +548,12 @@ def cmd_license(args: argparse.Namespace) -> None:
         print(f"Expires:     {info.expires_at}")
         print(f"Format:      {info.key_version} ({info.algorithm})")
         print(f"Status:      {'VALID' if info.is_valid else 'INVALID'} ({info.status_message})")
+    elif args.action == "activate":
+        info = save_activated_license(raw_key or "")
+        if not info.is_valid:
+            print(f"Error: Cannot activate invalid license key ({info.status_message})", file=sys.stderr)
+            sys.exit(1)
+        print(f"✓ Activated ShadowAudit {info.tier.upper()} license for {info.company_name} ({info.seat_limit} seats, expires {info.expires_at}).")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -551,6 +564,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     # audit (combined A+B)
     a = sub.add_parser("audit", help="Run multi-surface endpoint audit (Processes, MCP, Local LLMs, Extensions)")
+    a.add_argument("-o", "--output-file", help="Path to write JSON audit report packet (for MDM/console drops)")
+    a.add_argument("--out-dir", help="Output directory for generated audit artifacts")
     a.set_defaults(func=cmd_audit)
 
     # consolidate (fleet consolidation)
@@ -614,12 +629,18 @@ def build_parser() -> argparse.ArgumentParser:
     de.add_argument("--out", default="audit_output/disposition_training.jsonl")
     disp.set_defaults(func=cmd_disposition)
 
-    lic = sub.add_parser("license", help="Verify offline airgapped license keys")
+    lic = sub.add_parser("license", help="Verify or activate offline airgapped license keys")
     lic_sub = lic.add_subparsers(dest="action", required=True)
 
     lic_verify = lic_sub.add_parser("verify", help="Inspect and verify an offline license key")
-    lic_verify.add_argument("--key", required=True, help="License key string to verify")
+    lic_verify.add_argument("key_pos", nargs="?", help="License key string to verify")
+    lic_verify.add_argument("--key", help="License key string to verify")
     lic_verify.set_defaults(func=cmd_license)
+
+    lic_act = lic_sub.add_parser("activate", help="Activate and persist an offline license key on this appliance")
+    lic_act.add_argument("key_pos", nargs="?", help="License key string to activate")
+    lic_act.add_argument("--key", help="License key string to activate")
+    lic_act.set_defaults(func=cmd_license)
 
     # aibom
     ab = sub.add_parser("aibom", help="Export machine-readable CycloneDX AI-BOM")

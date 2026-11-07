@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import csv
 import json
+import socket
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 RISK_ORDER = {"high": 0, "medium": 1, "low": 2}
 
@@ -14,11 +15,16 @@ def risk_of(entry: Dict[str, Any]) -> str:
     return str(entry.get("risk", "medium"))
 
 
-def build_results(findings: List[Dict[str, Any]], company: str = "Unnamed org") -> Dict[str, Any]:
+def build_results(
+    findings: List[Dict[str, Any]],
+    company: str = "Unnamed org",
+    host: Optional[str] = None,
+) -> Dict[str, Any]:
     high = sum(1 for f in findings if risk_of(f) == "high")
     medium = sum(1 for f in findings if risk_of(f) == "medium")
     low = sum(1 for f in findings if risk_of(f) == "low")
     return {
+        "host": host or socket.gethostname(),
         "company": company,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "summary": {

@@ -41,6 +41,41 @@ _REVOKED_PUBLIC_KEYS_B64 = frozenset({"ifyNBlRVfMeL6laaLItsGLPWyPPkpNYc27BMIMyFn
 # Environment variable read ONLY by vendor-side issuance tooling (never by verification).
 PRIVATE_KEY_ENV_VAR = "SHADOW_AUDIT_LICENSE_PRIVKEY"
 
+# Default path where activated offline license key is persisted on the console/workstation
+DEFAULT_LICENSE_FILE = os.environ.get("SHADOW_AUDIT_LICENSE_FILE", ".shadow_audit_license")
+
+
+def save_activated_license(key_str: str, path: Optional[str] = None) -> LicenseInfo:
+    """Verify and save an offline license key to disk for automatic use during consolidation."""
+    info = verify_license_key(key_str)
+    if not info.is_valid:
+        return info
+    target = path or DEFAULT_LICENSE_FILE
+    with open(target, "w", encoding="utf-8") as fh:
+        fh.write(key_str.strip() + "\n")
+    try:
+        os.chmod(target, 0o600)
+    except Exception:
+        pass
+    return info
+
+
+def load_activated_license(path: Optional[str] = None) -> Optional[LicenseInfo]:
+    """Load and verify a previously activated offline license key from disk or env."""
+    env_key = os.environ.get("SHADOW_AUDIT_LICENSE_KEY")
+    if env_key:
+        return verify_license_key(env_key.strip())
+    target = path or DEFAULT_LICENSE_FILE
+    if os.path.exists(target):
+        try:
+            with open(target, "r", encoding="utf-8") as fh:
+                key_str = fh.read().strip()
+            if key_str:
+                return verify_license_key(key_str)
+        except Exception:
+            pass
+    return None
+
 
 @dataclass
 class LicenseInfo:

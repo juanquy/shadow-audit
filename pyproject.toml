@@ -41,3 +41,7 @@ shadow-audit = "shadow_audit.cli:main"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["shadow_audit*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

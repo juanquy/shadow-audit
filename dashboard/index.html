@@ -796,9 +796,18 @@
           Distribute silent, passive read-only ShadowAudit governance agents across your organization's endpoints.
         </p>
       </div>
-      <div class="console-target-pill">
-        <span>Console Target:</span>
-        <code id="deploy-console-url">http://...</code>
+      <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+        <div class="console-target-pill">
+          <span>Admin Token:</span>
+          <input id="admin-token-input" type="password" placeholder="Paste sat_live_..."
+                 style="background: transparent; border: none; color: var(--accent-blue); font-family: monospace; font-size: 0.82rem; outline: none; width: 170px;"
+                 onchange="saveAdminToken(this.value)" />
+          <button class="copy-btn" style="position: static; padding: 0.15rem 0.5rem;" onclick="saveAdminToken(document.getElementById('admin-token-input').value)">Unlock</button>
+        </div>
+        <div class="console-target-pill">
+          <span>Console Target:</span>
+          <code id="deploy-console-url">http://...</code>
+        </div>
       </div>
     </div>
 
@@ -1282,13 +1291,46 @@
       });
     }
 
-    function initDeployUrls() {
+    function saveAdminToken(val) {
+      if (val && val.trim()) {
+        localStorage.setItem("shadow_audit_admin_token", val.trim());
+      }
+      initDeployUrls();
+    }
+
+    async function initDeployUrls() {
       const origin = window.location.origin || "http://localhost:8080";
       const consoleUrlEl = document.getElementById("deploy-console-url");
       if (consoleUrlEl) consoleUrlEl.textContent = origin;
 
+      const urlParams = new URLSearchParams(window.location.search);
+      const qToken = urlParams.get("token");
+      if (qToken) {
+        localStorage.setItem("shadow_audit_admin_token", qToken);
+      }
+      const adminToken = localStorage.getItem("shadow_audit_admin_token") || "";
+      const tokenInput = document.getElementById("admin-token-input");
+      if (tokenInput && adminToken) tokenInput.value = adminToken;
+
+      let ingestToken = "<INGEST_TOKEN>";
+      if (adminToken) {
+        try {
+          const res = await fetch(`${origin}/api/deploy/info`, {
+            headers: { "X-Console-Token": adminToken }
+          });
+          if (res.ok) {
+            const info = await res.json();
+            ingestToken = info.ingest_token || info.console_token || ingestToken;
+            document.querySelectorAll('a[href*="/api/deploy/"]').forEach(a => {
+              const baseHref = a.getAttribute("href").split("?")[0];
+              a.setAttribute("href", `${baseHref}?token=${encodeURIComponent(ingestToken)}`);
+            });
+          }
+        } catch (_) {}
+      }
+
       const codeIntuneInstall = document.getElementById("code-intune-install");
-      if (codeIntuneInstall) codeIntuneInstall.textContent = `powershell.exe -ExecutionPolicy Bypass -File install.ps1 -ConsoleUrl "${origin}"`;
+      if (codeIntuneInstall) codeIntuneInstall.textContent = `powershell.exe -ExecutionPolicy Bypass -File install.ps1 -ConsoleUrl "${origin}" -ConsoleToken "${ingestToken}"`;
 
       const codeJamfParam = document.getElementById("code-jamf-param4");
       if (codeJamfParam) codeJamfParam.textContent = origin;
@@ -1297,13 +1339,13 @@
       if (txtJamfGuide) txtJamfGuide.textContent = origin;
 
       const codeAnsibleRun = document.getElementById("code-ansible-run");
-      if (codeAnsibleRun) codeAnsibleRun.textContent = `ansible-playbook -i inventory.ini playbook.yml -e "console_url=${origin}"`;
+      if (codeAnsibleRun) codeAnsibleRun.textContent = `ansible-playbook -i inventory.ini playbook.yml -e "console_url=${origin} console_token=${ingestToken}"`;
 
       const codeQuickUnix = document.getElementById("code-quick-unix");
-      if (codeQuickUnix) codeQuickUnix.textContent = `curl -fsSL ${origin}/api/deploy/linux/install.sh | sh`;
+      if (codeQuickUnix) codeQuickUnix.textContent = `curl -fsSL '${origin}/api/deploy/linux/install.sh?token=${ingestToken}' | sh`;
 
       const codeQuickWin = document.getElementById("code-quick-win");
-      if (codeQuickWin) codeQuickWin.textContent = `irm ${origin}/api/deploy/windows/install.ps1 | iex`;
+      if (codeQuickWin) codeQuickWin.textContent = `irm "${origin}/api/deploy/windows/install.ps1?token=${ingestToken}" | iex`;
     }
 
     initDeployUrls();

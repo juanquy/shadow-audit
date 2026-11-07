@@ -52,7 +52,7 @@ $RunnerContent = @"
 `$Token = "$ConsoleToken"
 
 # Run passive read-only scan (0.34s)
-& `$Exe audit
+& `$Exe audit --output-file "`$OutJson"
 
 # Upload results packet to central consolidation appliance
 if (Test-Path `$OutJson) {

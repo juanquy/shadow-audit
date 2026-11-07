@@ -22,12 +22,20 @@ jobs:
           - os: macos-latest
             target: darwin-arm64
             binary_name: shadow-audit-darwin-arm64
-          - os: macos-13
+          - os: macos-15-intel
             target: darwin-x86_64
             binary_name: shadow-audit-darwin-x86_64
           - os: windows-latest
             target: windows-x64
             binary_name: shadow-audit-windows-x64.exe
+
+    env:
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+      WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
 
     steps:
       - name: Check out repository

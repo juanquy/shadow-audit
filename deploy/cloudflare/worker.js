@@ -190,21 +190,29 @@ export default {
       }
 
       // Handle checkout.session.completed or invoice.payment_succeeded
-      if (event.type === "checkout.session.completed") {
-        const session = event.data.object;
-        const customerEmail = session.customer_details?.email || session.customer_email || "customer@example.com";
-        const companyName = session.customer_details?.name || customerEmail.split("@")[1] || "Enterprise Customer";
+      if (event.type === "checkout.session.completed" || event.type === "invoice.payment_succeeded") {
+        const obj = event.data.object;
+        const customerEmail = obj.customer_details?.email || obj.customer_email || "customer@example.com";
+        const companyName =
+          obj.custom_fields?.find((f) => f.key === "company")?.text?.value ||
+          obj.customer_details?.name ||
+          obj.customer_name ||
+          customerEmail.split("@")[1] ||
+          "Enterprise Customer";
 
-        // Query Stripe session line items to identify the purchased price_id
-        let priceId = null;
-        if (session.line_items && session.line_items.data.length > 0) {
-          priceId = session.line_items.data[0].price?.id;
+        // Query session or invoice line items to identify the purchased price_id
+        let priceId = obj.metadata?.price_id || null;
+        if (!priceId && obj.line_items && obj.line_items.data?.length > 0) {
+          priceId = obj.line_items.data[0].price?.id;
+        }
+        if (!priceId && obj.lines && obj.lines.data?.length > 0) {
+          priceId = obj.lines.data[0].price?.id || obj.lines.data[0].plan?.id;
         }
 
-        // If line_items was not expanded, retrieve from Stripe API
-        if (!priceId && env.STRIPE_SECRET_KEY && session.id) {
+        // If line_items was not expanded on a checkout session, retrieve from Stripe API
+        if (!priceId && event.type === "checkout.session.completed" && env.STRIPE_SECRET_KEY && obj.id) {
           try {
-            const resp = await fetch(`https://api.stripe.com/v1/checkout/sessions/${session.id}/line_items`, {
+            const resp = await fetch(`https://api.stripe.com/v1/checkout/sessions/${obj.id}/line_items`, {
               headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}` },
             });
             if (resp.ok) {
@@ -244,12 +252,12 @@ export default {
           env.VENDOR_ED25519_PRIVKEY
         );
 
-        console.log(`[LICENSE ISSUED] Org: ${companyName} | Tier: ${tierInfo.tier} | Session: ${session.id}`);
+        console.log(`[LICENSE ISSUED] Org: ${companyName} | Tier: ${tierInfo.tier} | Event: ${obj.id}`);
 
         // Store in Cloudflare KV if bound
         if (env.LICENSES_KV) {
           await env.LICENSES_KV.put(
-            `license:${session.id}`,
+            `license:${obj.id}`,
             JSON.stringify({
               company: companyName,
               email: customerEmail,
@@ -275,7 +283,7 @@ export default {
                 from: "ShadowAudit Security <licenses@freshbeats.ai>",
                 to: [customerEmail],
                 subject: `Your ShadowAudit ${tierInfo.tier.toUpperCase()} License Key`,
-                text: `Welcome to ShadowAudit!\n\nYour license key for ${companyName} (${tierInfo.seats} endpoints) is:\n\n${licenseKey}\n\nTo activate your fleet, run:\nshadow-audit license activate "${licenseKey}"\n\nDocs: https://github.com/virgee-llc/shadow-audit`,
+                text: `Welcome to ShadowAudit!\n\nYour license key for ${companyName} (${tierInfo.seats} endpoints) is:\n\n${licenseKey}\n\nTo activate your fleet, run:\nshadow-audit license activate "${licenseKey}"\n\nOr pass directly during consolidation:\nshadow-audit consolidate --dir ./fleet_audits --license "${licenseKey}"\n\nDocs: https://github.com/virgee-llc/shadow-audit`,
               }),
             });
           } catch (mailErr) {
