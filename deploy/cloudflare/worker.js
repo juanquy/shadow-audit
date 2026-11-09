@@ -139,6 +139,252 @@ async function generateEd25519LicenseKey(companyName, tier, seats, expiresAtIso,
 }
 
 // ------------------------------------------------------------------------------
+// 2b. Outbound Email Adapter (Ported from UDR: Larksuite SMTP over TLS + Resend)
+// ------------------------------------------------------------------------------
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+function extractEmailAddress(input) {
+  const match = String(input).match(/<([^>]+)>/);
+  return match ? match[1].trim() : String(input).trim();
+}
+
+function stringToBase64(str) {
+  const bytes = new TextEncoder().encode(str);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+function chunkBase64(b64, chunkSize = 76) {
+  const chunks = [];
+  for (let i = 0; i < b64.length; i += chunkSize) {
+    chunks.push(b64.slice(i, i + chunkSize));
+  }
+  return chunks.join("\r\n");
+}
+
+function renderLicenseEmailHtml({ companyName, tier, seats, expiresAtIso, licenseKey }) {
+  const safeCompany = escapeHtml(companyName);
+  const safeTier = escapeHtml(String(tier).toUpperCase());
+  const safeSeats = escapeHtml(String(seats));
+  const safeExp = escapeHtml(expiresAtIso.split("T")[0]);
+  const safeKey = escapeHtml(licenseKey);
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Your ShadowAudit License Key</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: #0d1117; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #e6edf3;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #0d1117; padding: 40px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" style="max-width: 580px; background-color: #161b22; border: 1px solid #30363d; border-radius: 12px; overflow: hidden; padding: 32px;" cellspacing="0" cellpadding="0" border="0">
+          <tr>
+            <td style="padding-bottom: 20px; border-bottom: 1px solid #21262d;">
+              <span style="font-size: 20px; font-weight: 700; color: #38bdf8; letter-spacing: -0.5px;">ShadowAudit Enterprise Governance</span>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding-top: 24px; padding-bottom: 12px;">
+              <h1 style="margin: 0; font-size: 22px; font-weight: 600; color: #ffffff;">Your ${safeTier} License Key is Ready</h1>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding-bottom: 20px; font-size: 15px; line-height: 1.6; color: #8b949e;">
+              <p style="margin: 0 0 12px 0;">Welcome to ShadowAudit! Your offline Ed25519 cryptographic license for <strong style="color: #ffffff;">${safeCompany}</strong> (${safeSeats} endpoints, valid through ${safeExp}) has been issued:</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding-bottom: 24px;">
+              <div style="background-color: #090c10; border: 1px solid #30363d; border-radius: 8px; padding: 14px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: #38bdf8; word-break: break-all;">${safeKey}</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding-bottom: 24px; font-size: 14px; line-height: 1.6; color: #8b949e; border-top: 1px solid #21262d; padding-top: 20px;">
+              <p style="margin: 0 0 8px 0; color: #ffffff; font-weight: 600;">Quick Activation (Central Appliance / CLI):</p>
+              <div style="background-color: #090c10; border: 1px solid #21262d; border-radius: 6px; padding: 10px 12px; font-family: ui-monospace, monospace; font-size: 12px; color: #e6edf3; word-break: break-all;">shadow-audit license activate "${safeKey}"</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="font-size: 12px; line-height: 1.4; color: #6e7681;">
+              <p style="margin: 0;">Documentation &amp; MDM Packages: <a href="https://github.com/virgee-llc/shadow-audit" style="color: #58a6ff;">github.com/virgee-llc/shadow-audit</a></p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+async function sendSmtpEmail({ host, port, user, pass, from, to, subject, html }) {
+  const fromAddress = extractEmailAddress(from || `ShadowAudit Security <${user}>`);
+  const toAddress = extractEmailAddress(to);
+  const domain = fromAddress.split("@")[1] || "freshbeats.ai";
+
+  let socket = null;
+  let reader = null;
+  let writer = null;
+
+  try {
+    const cf = await import("cloudflare:sockets");
+    socket = cf.connect(
+      { hostname: host || "smtp.larksuite.com", port: Number(port || 465) },
+      { secureTransport: "on", allowHalfOpen: false }
+    );
+
+    reader = socket.readable.getReader();
+    writer = socket.writable.getWriter();
+
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    const readReply = async () => {
+      while (true) {
+        const lines = buffer.split("\r\n");
+        for (let i = 0; i < lines.length - 1; i++) {
+          const line = lines[i];
+          const match = line.match(/^(\d{3})([ -])(.*)$/);
+          if (match && match[2] === " ") {
+            buffer = lines.slice(i + 1).join("\r\n");
+            return {
+              code: parseInt(match[1], 10),
+              text: lines.slice(0, i + 1).join("\n"),
+            };
+          }
+        }
+        const { value, done } = await reader.read();
+        if (done) {
+          throw new Error(`SMTP connection closed prematurely. Buffer: ${buffer}`);
+        }
+        buffer += decoder.decode(value, { stream: true });
+      }
+    };
+
+    const writeCommand = async (cmd) => {
+      await writer.write(encoder.encode(cmd + "\r\n"));
+    };
+
+    const banner = await readReply();
+    if (banner.code >= 400) throw new Error(`SMTP banner rejected: ${banner.text}`);
+
+    await writeCommand(`EHLO ${domain}`);
+    const ehlo = await readReply();
+    if (ehlo.code >= 400) throw new Error(`EHLO failed: ${ehlo.text}`);
+
+    await writeCommand("AUTH LOGIN");
+    const auth1 = await readReply();
+    if (auth1.code !== 334) throw new Error(`AUTH LOGIN failed: ${auth1.text}`);
+
+    await writeCommand(stringToBase64(user));
+    const auth2 = await readReply();
+    if (auth2.code !== 334) throw new Error(`AUTH user rejected: ${auth2.text}`);
+
+    await writeCommand(stringToBase64(pass));
+    const authRes = await readReply();
+    if (authRes.code !== 235) throw new Error(`SMTP auth failed: ${authRes.text}`);
+
+    await writeCommand(`MAIL FROM:<${fromAddress}>`);
+    const mailFrom = await readReply();
+    if (mailFrom.code >= 400) throw new Error(`MAIL FROM rejected: ${mailFrom.text}`);
+
+    await writeCommand(`RCPT TO:<${toAddress}>`);
+    const rcptTo = await readReply();
+    if (rcptTo.code >= 400) throw new Error(`RCPT TO rejected: ${rcptTo.text}`);
+
+    await writeCommand("DATA");
+    const dataPrompt = await readReply();
+    if (dataPrompt.code !== 354) throw new Error(`DATA rejected: ${dataPrompt.text}`);
+
+    const dateStr = new Date().toUTCString();
+    const messageId = `<sa_${Date.now()}_${Math.random().toString(36).slice(2, 9)}@${domain}>`;
+    const base64Body = chunkBase64(stringToBase64(html));
+
+    const headers = [
+      `From: ${from || `ShadowAudit Security <${user}>`}`,
+      `To: <${toAddress}>`,
+      `Subject: ${subject}`,
+      `Date: ${dateStr}`,
+      `Message-ID: ${messageId}`,
+      "MIME-Version: 1.0",
+      "Content-Type: text/html; charset=UTF-8",
+      "Content-Transfer-Encoding: base64",
+    ].join("\r\n");
+
+    await writeCommand(`${headers}\r\n\r\n${base64Body}\r\n.`);
+    const sendRes = await readReply();
+    if (sendRes.code >= 400) throw new Error(`DATA payload rejected: ${sendRes.text}`);
+
+    try {
+      await writeCommand("QUIT");
+      await readReply();
+    } catch (_) {}
+
+    return { success: true, id: messageId };
+  } finally {
+    try {
+      if (reader) reader.releaseLock();
+      if (writer) writer.releaseLock();
+      if (socket) await socket.close();
+    } catch (_) {}
+  }
+}
+
+async function dispatchLicenseEmail(env, { to, companyName, tier, seats, expiresAtIso, licenseKey }) {
+  const subject = `Your ShadowAudit ${String(tier).toUpperCase()} License Key`;
+  const html = renderLicenseEmailHtml({ companyName, tier, seats, expiresAtIso, licenseKey });
+  const from = env.EMAIL_FROM || "ShadowAudit Security <info@freshbeats.ai>";
+
+  // Priority 1: Larksuite / Custom SMTP over TLS (same as UDR)
+  if (env.SMTP_USER && env.SMTP_PASS && env.SMTP_USER.trim() !== "" && env.SMTP_PASS.trim() !== "") {
+    return await sendSmtpEmail({
+      host: env.SMTP_HOST || "smtp.larksuite.com",
+      port: env.SMTP_PORT ? Number(env.SMTP_PORT) : 465,
+      user: env.SMTP_USER.trim(),
+      pass: env.SMTP_PASS.trim(),
+      from,
+      to,
+      subject,
+      html,
+    });
+  }
+
+  // Priority 2: Resend API fallback
+  if (env.RESEND_API_KEY && env.RESEND_API_KEY.trim() !== "") {
+    const resp = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.RESEND_API_KEY.trim()}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from,
+        to: [to],
+        subject,
+        html,
+      }),
+    });
+    return { success: resp.ok };
+  }
+
+  return { success: false, error: "No SMTP or Resend credentials configured" };
+}
+
+// ------------------------------------------------------------------------------
 // 3. Worker Request Handler
 // ------------------------------------------------------------------------------
 export default {
@@ -270,25 +516,23 @@ export default {
           );
         }
 
-        // Send email via Resend if API key is present
-        if (env.RESEND_API_KEY) {
-          try {
-            await fetch("https://api.resend.com/emails", {
-              method: "POST",
-              headers: {
-                Authorization: `Bearer ${env.RESEND_API_KEY}`,
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({
-                from: "ShadowAudit Security <licenses@freshbeats.ai>",
-                to: [customerEmail],
-                subject: `Your ShadowAudit ${tierInfo.tier.toUpperCase()} License Key`,
-                text: `Welcome to ShadowAudit!\n\nYour license key for ${companyName} (${tierInfo.seats} endpoints) is:\n\n${licenseKey}\n\nTo activate your fleet, run:\nshadow-audit license activate "${licenseKey}"\n\nOr pass directly during consolidation:\nshadow-audit consolidate --dir ./fleet_audits --license "${licenseKey}"\n\nDocs: https://github.com/virgee-llc/shadow-audit`,
-              }),
-            });
-          } catch (mailErr) {
-            console.error("Failed to send transactional email:", mailErr);
+        // Send transactional license email via Larksuite SMTP over TLS (UDR adapter) or Resend
+        let emailSent = false;
+        try {
+          const emailRes = await dispatchLicenseEmail(env, {
+            to: customerEmail,
+            companyName,
+            tier: tierInfo.tier,
+            seats: tierInfo.seats,
+            expiresAtIso,
+            licenseKey,
+          });
+          emailSent = Boolean(emailRes?.success);
+          if (!emailSent) {
+            console.warn("License email dispatch not completed:", emailRes?.error);
           }
+        } catch (mailErr) {
+          console.error("Failed to send transactional email:", mailErr);
         }
 
         return new Response(
@@ -297,6 +541,7 @@ export default {
             issued_to: companyName,
             tier: tierInfo.tier,
             seats: tierInfo.seats,
+            email_sent: emailSent,
             license_key: licenseKey,
           }),
           { status: 200, headers: { "Content-Type": "application/json" } }

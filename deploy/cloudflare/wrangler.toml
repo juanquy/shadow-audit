@@ -1,9 +1,14 @@
 name = "shadow-audit-license-issuer"
 main = "worker.js"
-compatibility_date = "2024-04-01"
+compatibility_date = "2026-08-04"
 compatibility_flags = ["nodejs_compat"]
 
 # Custom Domain Configuration (sai.freshbeats.ai)
 routes = [
   { pattern = "sai.freshbeats.ai", custom_domain = true }
 ]
+
+[vars]
+EMAIL_FROM = "ShadowAudit Security <info@freshbeats.ai>"
+SMTP_HOST = "smtp.larksuite.com"
+SMTP_PORT = "465"
