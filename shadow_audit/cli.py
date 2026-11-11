@@ -143,6 +143,71 @@ def cmd_audit(args: argparse.Namespace) -> None:
     print(f"  - {comp_json}")
     print(f"  - {comp_md_path}")
 
+    if getattr(args, "open_dashboard", False):
+        dash_index = (DASH_DIR / "index.html").resolve()
+        if dash_index.exists():
+            try:
+                import webbrowser
+                webbrowser.open(dash_index.as_uri())
+            except Exception:
+                pass
+
+
+def cmd_install_agent(args: argparse.Namespace) -> None:
+    """Run an immediate endpoint audit and enroll/upload directly to a Central Console (no MDM required)."""
+    import urllib.error
+    import urllib.request
+
+    console_url = (getattr(args, "console_url", "") or "").strip().rstrip("/")
+    token = (getattr(args, "token", "") or "").strip()
+    if not console_url:
+        print("Error: --console-url is required (e.g. http://192.168.1.50:8080)", file=sys.stderr)
+        sys.exit(2)
+
+    policy = Policy.load()
+    inventory = load_inventory()
+    if getattr(args, "company", None):
+        inventory["company"] = args.company
+
+    print("=== ShadowAudit Standalone Agent Enrollment ===")
+    print(f"Target Console: {console_url}")
+    results, aibom_data, compliance_data = execute_full_audit(policy, inventory)
+
+    out_dir = Path(args.out_dir) if getattr(args, "out_dir", None) else OUT_DIR
+    out_dir.mkdir(parents=True, exist_ok=True)
+    json_path = write_json(results, out_dir / "audit_results.json")
+    write_json(aibom_data, out_dir / "ai_bom.json")
+    write_json(compliance_data, out_dir / "iso42001_evidence.json")
+
+    drop_endpoint = f"{console_url}/api/drop"
+    payload_bytes = json.dumps(results).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "User-Agent": "ShadowAudit-Standalone-Agent/2.0",
+    }
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+
+    req = urllib.request.Request(drop_endpoint, data=payload_bytes, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            resp_body = resp.read().decode("utf-8", errors="replace")
+            print(f"✓ Baseline audit transmitted to {drop_endpoint} (HTTP {resp.status})")
+            try:
+                parsed = json.loads(resp_body)
+                print(f"  Host Enrolled:     {parsed.get('host', results.get('host'))}")
+                print(f"  Findings Recorded: {parsed.get('findings_recorded', len(results.get('findings', [])))}")
+            except Exception:
+                pass
+    except urllib.error.HTTPError as e:
+        err_msg = e.read().decode("utf-8", errors="replace")
+        print(f"Error transmitting audit drop to {drop_endpoint}: HTTP {e.code} - {err_msg}", file=sys.stderr)
+        sys.exit(1)
+    except Exception as e:
+        print(f"Error connecting to console at {drop_endpoint}: {e}", file=sys.stderr)
+        print(f"Local audit artifacts were still saved to: {json_path}", file=sys.stderr)
+        sys.exit(1)
+
 
 def cmd_aibom(args: argparse.Namespace) -> None:
     """Generate CycloneDX AI-BOM."""
@@ -560,13 +625,26 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="shadow_audit", description="ShadowAudit: Endpoint AI & MCP Auditor + ISO 42001 Compliance Evidence"
     )
-    sub = parser.add_subparsers(dest="command", required=True)
+    sub = parser.add_subparsers(dest="command", required=False)
 
     # audit (combined A+B)
     a = sub.add_parser("audit", help="Run multi-surface endpoint audit (Processes, MCP, Local LLMs, Extensions)")
     a.add_argument("-o", "--output-file", help="Path to write JSON audit report packet (for MDM/console drops)")
     a.add_argument("--out-dir", help="Output directory for generated audit artifacts")
+    a.add_argument("--open-dashboard", action="store_true", help="Open the local HTML dashboard after audit completes")
     a.set_defaults(func=cmd_audit)
+
+    # install-agent (standalone binary enrollment & drop without MDM)
+    ia = sub.add_parser(
+        "install-agent",
+        aliases=["enroll"],
+        help="Run baseline audit and transmit directly to Central Console (for small businesses without MDM)",
+    )
+    ia.add_argument("--console-url", required=True, help="Central Console URL (e.g. http://192.168.1.50:8080)")
+    ia.add_argument("--token", default="", help="Workstation drop token (sat_drop_...)")
+    ia.add_argument("--company", help="Optional company name override")
+    ia.add_argument("--out-dir", help="Local output directory for audit artifacts")
+    ia.set_defaults(func=cmd_install_agent)
 
     # consolidate (fleet consolidation)
     c = sub.add_parser("consolidate", help="Consolidate multiple workstation audits into master company certificate")
@@ -694,6 +772,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if getattr(args, "func", None) is None:
+        args.output_file = None
+        args.out_dir = None
+        args.open_dashboard = bool(getattr(sys, "frozen", False))
+        cmd_audit(args)
+        return 0
     args.func(args)
     return 0
 

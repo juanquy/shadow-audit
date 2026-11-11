@@ -37,6 +37,16 @@ OUTPUT_DIR = Path("audit_output")
 DASHBOARD_DIR = Path("dashboard")
 DIST_DIR = Path("dist")
 DEPLOY_DIR = Path("deploy")
+GITHUB_RELEASES_BASE = os.environ.get(
+    "SHADOW_AUDIT_RELEASES_URL",
+    "https://github.com/virgee-llc/shadow-audit/releases/latest/download",
+)
+PLATFORM_BINARIES: Dict[str, str] = {
+    "windows-x64": "shadow-audit-windows-x64.exe",
+    "darwin-arm64": "shadow-audit-darwin-arm64",
+    "darwin-x86_64": "shadow-audit-darwin-x86_64",
+    "linux-x86_64": "shadow-audit-linux-x86_64",
+}
 
 
 def get_or_create_console_token(custom_token: Optional[str] = None) -> str:
@@ -165,6 +175,19 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
         data = text.encode("utf-8")
         self._send_file_download(data, filename, content_type=content_type)
 
+    def _serve_or_redirect_binary(self, binary_name: str) -> None:
+        """Serve standalone binary from local DIST_DIR if built/cached, else redirect to GitHub Releases."""
+        dist_root = DIST_DIR.resolve()
+        target_bin = (dist_root / binary_name).resolve()
+        if target_bin.parent == dist_root and target_bin.exists() and target_bin.is_file():
+            self._send_file_download(target_bin.read_bytes(), binary_name, "application/octet-stream")
+            return
+        redirect_url = f"{GITHUB_RELEASES_BASE.rstrip('/')}/{binary_name}"
+        self.send_response(HTTPStatus.FOUND)
+        self.send_header("Location", redirect_url)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+
     def _send_json_response(self, data: Any, status: int = HTTPStatus.OK) -> None:
         payload = json.dumps(data, indent=2).encode("utf-8")
         self.send_response(status)
@@ -279,8 +302,18 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
                 "console_url": base_url,
                 "console_token": ingest_token,
                 "ingest_token": ingest_token,
+                "binaries": {
+                    "windows_x64": f"{base_url}/api/deploy/windows/exe",
+                    "macos_arm64": f"{base_url}/api/deploy/macos/arm64",
+                    "macos_x86_64": f"{base_url}/api/deploy/macos/x86_64",
+                    "linux_x86_64": f"{base_url}/api/deploy/linux/binary",
+                    "windows_enroll_cmd": f'.\\shadow-audit-windows-x64.exe install-agent --console-url "{base_url}" --token "{ingest_token}"',
+                    "macos_enroll_cmd": f'./shadow-audit-darwin-arm64 install-agent --console-url "{base_url}" --token "{ingest_token}"',
+                    "linux_enroll_cmd": f'./shadow-audit-linux-x86_64 install-agent --console-url "{base_url}" --token "{ingest_token}"',
+                },
                 "intune": {
                     "download_url": f"{base_url}/api/deploy/windows/intunewin",
+                    "exe_url": f"{base_url}/api/deploy/windows/exe",
                     "install_cmd": f'powershell.exe -ExecutionPolicy Bypass -File install.ps1 -ConsoleUrl "{base_url}" -ConsoleToken "{ingest_token}"',
                     "uninstall_cmd": 'powershell.exe -ExecutionPolicy Bypass -File uninstall.ps1',
                     "detection_file": r"C:\Program Files\ShadowAudit\shadow-audit.exe",
@@ -289,6 +322,8 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
                 },
                 "jamf": {
                     "script_url": f"{base_url}/api/deploy/jamf/jamf_install.sh?token={ingest_token}",
+                    "arm64_binary_url": f"{base_url}/api/deploy/macos/arm64",
+                    "x86_64_binary_url": f"{base_url}/api/deploy/macos/x86_64",
                     "parameter_4": base_url,
                     "parameter_5": ingest_token,
                     "parameter_6": "9",
@@ -298,6 +333,7 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
                 "ansible": {
                     "playbook_url": f"{base_url}/api/deploy/ansible/playbook.yml?token={ingest_token}",
                     "inventory_url": f"{base_url}/api/deploy/ansible/inventory.ini",
+                    "binary_url": f"{base_url}/api/deploy/linux/binary",
                     "run_cmd": f'ansible-playbook -i inventory.ini playbook.yml -e "console_url={base_url} console_token={ingest_token}"',
                 },
                 "quick_eval": {
@@ -305,6 +341,20 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
                     "windows_cmd": f'irm "{base_url}/api/deploy/windows/install.ps1?token={ingest_token}" | iex',
                 }
             })
+            return
+
+        # Direct Standalone Binary Downloads (Windows, macOS ARM64/Intel, Linux x86_64)
+        if path in ("/api/deploy/windows/exe", "/api/deploy/windows/shadow-audit-windows-x64.exe"):
+            self._serve_or_redirect_binary(PLATFORM_BINARIES["windows-x64"])
+            return
+        if path in ("/api/deploy/macos/arm64", "/api/deploy/macos/shadow-audit-darwin-arm64"):
+            self._serve_or_redirect_binary(PLATFORM_BINARIES["darwin-arm64"])
+            return
+        if path in ("/api/deploy/macos/x86_64", "/api/deploy/macos/shadow-audit-darwin-x86_64"):
+            self._serve_or_redirect_binary(PLATFORM_BINARIES["darwin-x86_64"])
+            return
+        if path in ("/api/deploy/linux/binary", "/api/deploy/linux/shadow-audit-linux-x86_64"):
+            self._serve_or_redirect_binary(PLATFORM_BINARIES["linux-x86_64"])
             return
 
         # Download: shadow-audit.intunewin
@@ -378,6 +428,13 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
             self._send_text_download(text, "playbook.yml", "text/yaml; charset=utf-8")
             return
 
+        # Download: Ansible Inventory
+        if path in ("/api/deploy/ansible/inventory.ini", "/deploy/inventory.ini"):
+            src_file = Path("deploy/ansible/inventory.ini")
+            text = src_file.read_text(encoding="utf-8") if src_file.exists() else "[workstations]\n"
+            self._send_text_download(text, "inventory.ini", "text/plain; charset=utf-8")
+            return
+
         # Download: Standalone Unix Quick-Installer (Protected: requires admin or ingest token)
         if path in ("/api/deploy/linux/install.sh", "/install.sh"):
             if not self._is_authenticated(allow_ingest=True):
@@ -392,7 +449,7 @@ CONSOLE_TOKEN="{ingest_token}"
 echo "=== ShadowAudit Workstation Agent Quick-Enroll ==="
 echo "Target Console: $CONSOLE_URL"
 
-# Detect executable or pull pre-compiled binary
+# Detect executable or pull pre-compiled binary for macOS / Linux
 if command -v shadow-audit >/dev/null 2>&1; then
     CMD="shadow-audit"
 elif [ -f "/usr/local/bin/shadow-audit" ]; then
@@ -401,13 +458,23 @@ elif [ -f "./shadow-audit" ]; then
     CMD="./shadow-audit"
 else
     echo "Downloading binary from console appliance..."
+    OS_NAME=$(uname -s)
     ARCH=$(uname -m)
-    curl -fsSL "$CONSOLE_URL/dist/shadow-audit-linux-x86_64" -o /tmp/shadow-audit || true
+    if [ "$OS_NAME" = "Darwin" ]; then
+        if [ "$ARCH" = "arm64" ] || [ "$ARCH" = "aarch64" ]; then
+            BIN_NAME="shadow-audit-darwin-arm64"
+        else
+            BIN_NAME="shadow-audit-darwin-x86_64"
+        fi
+    else
+        BIN_NAME="shadow-audit-linux-x86_64"
+    fi
+    curl -fsSL "$CONSOLE_URL/dist/$BIN_NAME" -o /tmp/shadow-audit || true
     if [ -f /tmp/shadow-audit ]; then
         chmod +x /tmp/shadow-audit
         CMD="/tmp/shadow-audit"
     else
-        echo "[ERROR] Could not find or download shadow-audit binary." >&2
+        echo "[ERROR] Could not find or download shadow-audit binary ($BIN_NAME)." >&2
         exit 1
     fi
 fi
@@ -435,6 +502,9 @@ fi
             raw_rel = path[len("/dist/"):]
             if not raw_rel or "/" in raw_rel or "\\" in raw_rel or ".." in raw_rel:
                 self._send_json_response({"error": "Invalid artifact path"}, status=HTTPStatus.FORBIDDEN)
+                return
+            if raw_rel in PLATFORM_BINARIES.values():
+                self._serve_or_redirect_binary(raw_rel)
                 return
             dist_root = DIST_DIR.resolve()
             target_bin = (dist_root / raw_rel).resolve()

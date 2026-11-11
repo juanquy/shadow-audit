@@ -814,31 +814,34 @@
     <!-- Platform Selection Sub-Tabs -->
     <div class="deploy-platform-tabs">
       <button class="platform-tab-btn active" id="tab-btn-intune" onclick="switchPlatformTab('intune')">
-        <span>🪟 Windows (Microsoft Intune)</span>
+        <span>🪟 Windows (Intune &amp; Standalone .exe)</span>
       </button>
       <button class="platform-tab-btn" id="tab-btn-jamf" onclick="switchPlatformTab('jamf')">
-        <span>🍎 macOS (Jamf Pro)</span>
+        <span>🍎 macOS (Jamf Pro &amp; Standalone Binary)</span>
       </button>
       <button class="platform-tab-btn" id="tab-btn-ansible" onclick="switchPlatformTab('ansible')">
-        <span>🐧 Linux (Ansible &amp; Systemd)</span>
+        <span>🐧 Linux (Ansible &amp; Standalone Binary)</span>
       </button>
       <button class="platform-tab-btn" id="tab-btn-quick" onclick="switchPlatformTab('quick')">
         <span>⚡ Quick Single-Workstation Test (1-Line)</span>
       </button>
     </div>
 
-    <!-- Windows / Intune Panel -->
+    <!-- Windows / Intune & Standalone .exe Panel -->
     <div class="platform-panel active" id="panel-intune">
       <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.25rem;">
         <div>
-          <h3 style="margin: 0 0 0.25rem;">Microsoft Intune Win32 App Package</h3>
+          <h3 style="margin: 0 0 0.25rem;">Windows Standalone Executable (.exe) &amp; Microsoft Intune Package</h3>
           <p style="margin: 0; color: var(--text-secondary); font-size: 0.85rem;">
-            Pre-packaged, AES-256-CBC encrypted .intunewin bundle with automated daily Windows Scheduled Task.
+            Download the zero-dependency <code>.exe</code> for direct small-business deployment, or the encrypted <code>.intunewin</code> bundle for Microsoft Intune.
           </p>
         </div>
         <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-          <a class="btn-download" href="/api/deploy/windows/intunewin" download="shadow-audit.intunewin">
-            <span>⬇️ Download shadow-audit.intunewin</span>
+          <a class="btn-download" href="/api/deploy/windows/exe" download="shadow-audit-windows-x64.exe">
+            <span>⬇️ Download shadow-audit-windows-x64.exe</span>
+          </a>
+          <a class="btn-download-secondary" href="/api/deploy/windows/intunewin" download="shadow-audit.intunewin">
+            <span>⬇️ shadow-audit.intunewin (Intune)</span>
           </a>
           <a class="btn-download-secondary" href="/api/deploy/windows/install.ps1" download="install.ps1">
             <span>⬇️ install.ps1</span>
@@ -847,8 +850,16 @@
       </div>
 
       <div class="config-grid">
+        <div class="config-item" style="grid-column: 1 / -1;">
+          <label>Standalone .exe Enrollment Command (Small Business / No Intune Required)</label>
+          <div class="code-display">
+            <span id="code-win-exe-enroll">.\shadow-audit-windows-x64.exe install-agent --console-url "http://..." --token "sat_drop_..."</span>
+            <button class="copy-btn" onclick="copyCode('code-win-exe-enroll', this)">Copy</button>
+          </div>
+        </div>
+
         <div class="config-item">
-          <label>Program &gt; Install Command</label>
+          <label>Intune Program &gt; Install Command</label>
           <div class="code-display">
             <span id="code-intune-install">powershell.exe -ExecutionPolicy Bypass -File install.ps1 -ConsoleUrl "http://..."</span>
             <button class="copy-btn" onclick="copyCode('code-intune-install', this)">Copy</button>
@@ -856,7 +867,7 @@
         </div>
 
         <div class="config-item">
-          <label>Program &gt; Uninstall Command</label>
+          <label>Intune Program &gt; Uninstall Command</label>
           <div class="code-display">
             <span id="code-intune-uninstall">powershell.exe -ExecutionPolicy Bypass -File uninstall.ps1</span>
             <button class="copy-btn" onclick="copyCode('code-intune-uninstall', this)">Copy</button>
@@ -864,7 +875,7 @@
         </div>
 
         <div class="config-item">
-          <label>Detection Rules &gt; File / Folder Path</label>
+          <label>Intune Detection Rules &gt; File / Folder Path</label>
           <div class="code-display">
             <span id="code-intune-detection">C:\Program Files\ShadowAudit\shadow-audit.exe</span>
             <button class="copy-btn" onclick="copyCode('code-intune-detection', this)">Copy</button>
@@ -873,29 +884,33 @@
       </div>
 
       <div class="instructions-card">
-        <strong>Intune Deployment Checklist:</strong>
+        <strong>Windows Deployment Options (Small Business vs. Intune MDM):</strong>
         <ol style="margin: 0.5rem 0 0 1.25rem; padding: 0; font-size: 0.85rem; color: #cbd5e1; line-height: 1.6;">
-          <li>In <strong>Microsoft Intune Admin Center</strong>, go to <strong>Apps</strong> &gt; <strong>Windows</strong> &gt; <strong>Add</strong> &gt; <strong>Windows app (Win32)</strong>.</li>
-          <li>Upload the downloaded <code>shadow-audit.intunewin</code> package.</li>
-          <li>Set the <strong>Install command</strong> and <strong>Uninstall command</strong> from above.</li>
-          <li>Detection rule: Rule type <strong>File</strong>, Path <code>C:\Program Files\ShadowAudit</code>, File <code>shadow-audit.exe</code>.</li>
-          <li>Assign as <strong>Required</strong> to your targeted corporate Windows laptop groups.</li>
+          <li><strong>Direct Standalone .exe (No Intune):</strong> Download <code>shadow-audit-windows-x64.exe</code> above. Double-click it for a local offline audit, or run the <code>install-agent</code> command above in PowerShell/CMD to immediately scan and report to this console.</li>
+          <li><strong>Microsoft Intune (Enterprise MDM):</strong> In Intune Admin Center, go to <strong>Apps</strong> &gt; <strong>Windows</strong> &gt; <strong>Add</strong> &gt; <strong>Windows app (Win32)</strong> and upload <code>shadow-audit.intunewin</code>.</li>
+          <li>Set the <strong>Install command</strong>, <strong>Uninstall command</strong>, and <strong>File detection rule</strong> from above and assign as <strong>Required</strong>.</li>
         </ol>
       </div>
     </div>
 
-    <!-- macOS / Jamf Pro Panel -->
+    <!-- macOS / Jamf Pro & Standalone Binary Panel -->
     <div class="platform-panel" id="panel-jamf">
       <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.25rem;">
         <div>
-          <h3 style="margin: 0 0 0.25rem;">macOS Jamf Pro Policy Deployment</h3>
+          <h3 style="margin: 0 0 0.25rem;">macOS Standalone Binaries &amp; Jamf Pro Policy Deployment</h3>
           <p style="margin: 0; color: var(--text-secondary); font-size: 0.85rem;">
-            Auto-detects Apple Silicon (arm64) vs Intel (x86_64), sets LaunchDaemon for daily 9:00 AM scan, and triggers initial audit.
+            Download the native macOS binary for Apple Silicon (arm64) or Intel (x86_64) directly, or deploy fleet-wide via Jamf Pro.
           </p>
         </div>
         <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-          <a class="btn-download" href="/api/deploy/jamf/jamf_install.sh" download="jamf_install.sh">
-            <span>⬇️ Download jamf_install.sh</span>
+          <a class="btn-download" href="/api/deploy/macos/arm64" download="shadow-audit-darwin-arm64">
+            <span>⬇️ macOS Binary (Apple Silicon M1–M4)</span>
+          </a>
+          <a class="btn-download-secondary" href="/api/deploy/macos/x86_64" download="shadow-audit-darwin-x86_64">
+            <span>⬇️ macOS Binary (Intel x86_64)</span>
+          </a>
+          <a class="btn-download-secondary" href="/api/deploy/jamf/jamf_install.sh" download="jamf_install.sh">
+            <span>⬇️ jamf_install.sh</span>
           </a>
           <a class="btn-download-secondary" href="/api/deploy/jamf/plist" download="com.virgee.shadowaudit.plist">
             <span>⬇️ LaunchDaemon Plist</span>
@@ -904,6 +919,14 @@
       </div>
 
       <div class="config-grid">
+        <div class="config-item" style="grid-column: 1 / -1;">
+          <label>Standalone macOS Binary Enrollment Command (Small Business / No Jamf Required)</label>
+          <div class="code-display">
+            <span id="code-mac-bin-enroll">chmod +x shadow-audit-darwin-arm64 &amp;&amp; ./shadow-audit-darwin-arm64 install-agent --console-url "http://..." --token "sat_drop_..."</span>
+            <button class="copy-btn" onclick="copyCode('code-mac-bin-enroll', this)">Copy</button>
+          </div>
+        </div>
+
         <div class="config-item">
           <label>Jamf Policy &gt; Script Parameter 4 (Appliance URL)</label>
           <div class="code-display">
@@ -921,27 +944,28 @@
       </div>
 
       <div class="instructions-card">
-        <strong>Jamf Pro Deployment Checklist:</strong>
+        <strong>macOS Deployment Options (Small Business vs. Jamf Pro):</strong>
         <ol style="margin: 0.5rem 0 0 1.25rem; padding: 0; font-size: 0.85rem; color: #cbd5e1; line-height: 1.6;">
-          <li>In <strong>Jamf Pro</strong>, navigate to <strong>Settings</strong> &gt; <strong>Computer Management</strong> &gt; <strong>Scripts</strong> &gt; <strong>+ New</strong>.</li>
-          <li>Paste the contents of <code>jamf_install.sh</code> and set Parameter 4 label to <code>Console Appliance URL</code>.</li>
-          <li>Create a <strong>Computer Policy</strong> scoped to your Mac computers and set Parameter 4 to <code id="txt-jamf-param4-guide">http://...</code>.</li>
-          <li>Set trigger to <strong>Check-in</strong> or <strong>Enrollment Complete</strong>.</li>
+          <li><strong>Direct Standalone Binary (No MDM):</strong> Download <code>shadow-audit-darwin-arm64</code> (Apple Silicon) or <code>shadow-audit-darwin-x86_64</code> (Intel) and run the enrollment command above in Terminal.</li>
+          <li><strong>Jamf Pro (Enterprise MDM):</strong> In Jamf Pro, navigate to <strong>Settings</strong> &gt; <strong>Computer Management</strong> &gt; <strong>Scripts</strong> &gt; <strong>+ New</strong>, paste <code>jamf_install.sh</code>, and set Parameter 4 to <code id="txt-jamf-param4-guide">http://...</code>.</li>
         </ol>
       </div>
     </div>
 
-    <!-- Linux / Ansible Panel -->
+    <!-- Linux / Ansible & Standalone Binary Panel -->
     <div class="platform-panel" id="panel-ansible">
       <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.25rem;">
         <div>
-          <h3 style="margin: 0 0 0.25rem;">Linux Fleet Ansible Playbook</h3>
+          <h3 style="margin: 0 0 0.25rem;">Linux Standalone Binary &amp; Fleet Ansible Playbook</h3>
           <p style="margin: 0; color: var(--text-secondary); font-size: 0.85rem;">
-            Configures /usr/local/bin/shadow-audit, installs systemd service &amp; persistent timer (daily 09:00 AM at Nice=19).
+            Download the self-contained <code>shadow-audit-linux-x86_64</code> binary for manual server/workstation deployment, or roll out via Ansible &amp; systemd.
           </p>
         </div>
         <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-          <a class="btn-download" href="/api/deploy/ansible/playbook.yml" download="playbook.yml">
+          <a class="btn-download" href="/api/deploy/linux/binary" download="shadow-audit-linux-x86_64">
+            <span>⬇️ Download shadow-audit-linux-x86_64</span>
+          </a>
+          <a class="btn-download-secondary" href="/api/deploy/ansible/playbook.yml" download="playbook.yml">
             <span>⬇️ Download playbook.yml</span>
           </a>
           <a class="btn-download-secondary" href="/api/deploy/ansible/inventory.ini" download="inventory.ini">
@@ -951,7 +975,15 @@
       </div>
 
       <div class="config-item">
-        <label>Ansible Execution Command</label>
+        <label>Standalone Linux Binary Enrollment Command (No Ansible Required)</label>
+        <div class="code-display">
+          <span id="code-linux-bin-enroll">chmod +x shadow-audit-linux-x86_64 &amp;&amp; ./shadow-audit-linux-x86_64 install-agent --console-url "http://..." --token "sat_drop_..."</span>
+          <button class="copy-btn" onclick="copyCode('code-linux-bin-enroll', this)">Copy</button>
+        </div>
+      </div>
+
+      <div class="config-item">
+        <label>Ansible Playbook Execution Command</label>
         <div class="code-display">
           <span id="code-ansible-run">ansible-playbook -i inventory.ini playbook.yml -e "console_url=http://..."</span>
           <button class="copy-btn" onclick="copyCode('code-ansible-run', this)">Copy</button>
@@ -959,11 +991,10 @@
       </div>
 
       <div class="instructions-card">
-        <strong>Ansible Rollout Steps:</strong>
+        <strong>Linux Deployment Options (Standalone Binary vs. Ansible):</strong>
         <ol style="margin: 0.5rem 0 0 1.25rem; padding: 0; font-size: 0.85rem; color: #cbd5e1; line-height: 1.6;">
-          <li>Place your target Linux workstations/GPU servers in <code>inventory.ini</code>.</li>
-          <li>Execute the command above from your Ansible controller.</li>
-          <li>Each Linux node immediately runs a baseline audit and begins daily reporting.</li>
+          <li><strong>Direct Standalone Binary:</strong> Download <code>shadow-audit-linux-x86_64</code> and run the <code>install-agent</code> command above on any Linux workstation or GPU node.</li>
+          <li><strong>Ansible Fleet Rollout:</strong> Place your target Linux workstations/GPU servers in <code>inventory.ini</code> and execute the Ansible playbook command above.</li>
         </ol>
       </div>
     </div>
@@ -1328,6 +1359,15 @@
           }
         } catch (_) {}
       }
+
+      const codeWinExeEnroll = document.getElementById("code-win-exe-enroll");
+      if (codeWinExeEnroll) codeWinExeEnroll.textContent = `.\\shadow-audit-windows-x64.exe install-agent --console-url "${origin}" --token "${ingestToken}"`;
+
+      const codeMacBinEnroll = document.getElementById("code-mac-bin-enroll");
+      if (codeMacBinEnroll) codeMacBinEnroll.textContent = `chmod +x shadow-audit-darwin-arm64 && ./shadow-audit-darwin-arm64 install-agent --console-url "${origin}" --token "${ingestToken}"`;
+
+      const codeLinuxBinEnroll = document.getElementById("code-linux-bin-enroll");
+      if (codeLinuxBinEnroll) codeLinuxBinEnroll.textContent = `chmod +x shadow-audit-linux-x86_64 && ./shadow-audit-linux-x86_64 install-agent --console-url "${origin}" --token "${ingestToken}"`;
 
       const codeIntuneInstall = document.getElementById("code-intune-install");
       if (codeIntuneInstall) codeIntuneInstall.textContent = `powershell.exe -ExecutionPolicy Bypass -File install.ps1 -ConsoleUrl "${origin}" -ConsoleToken "${ingestToken}"`;

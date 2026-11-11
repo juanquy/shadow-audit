@@ -291,3 +291,91 @@ def test_audit_output_file_and_multi_host_drop(tmp_path, monkeypatch):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_standalone_binary_downloads_and_install_agent(tmp_path, monkeypatch):
+    """Verify Option 3: standalone binary downloads for Windows/macOS/Linux and `install-agent` enrollment."""
+    from shadow_audit import cli
+    import shadow_audit.server as srv
+
+    drop_dir = tmp_path / "fleet_audits"
+    out_dir = tmp_path / "audit_output"
+    dash_dir = tmp_path / "dashboard"
+    dist_dir = tmp_path / "dist"
+    drop_dir.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    dash_dir.mkdir(parents=True, exist_ok=True)
+    dist_dir.mkdir(parents=True, exist_ok=True)
+
+    # Create a mock local Linux binary in dist_dir; leave Windows/macOS absent to verify 302 redirect fallback
+    linux_bin = dist_dir / "shadow-audit-linux-x86_64"
+    linux_bin.write_bytes(b"ELF_MOCK_BINARY")
+
+    monkeypatch.setattr(cli, "OUT_DIR", out_dir)
+    monkeypatch.setattr(cli, "DASH_DIR", dash_dir)
+    monkeypatch.setattr(srv, "AUDIT_DROPS_DIR", drop_dir)
+    monkeypatch.setattr(srv, "OUTPUT_DIR", out_dir)
+    monkeypatch.setattr(srv, "DASHBOARD_DIR", dash_dir)
+    monkeypatch.setattr(srv, "DIST_DIR", dist_dir)
+
+    admin_tok = "sat_live_bin_admin"
+    ingest_tok = derive_ingest_token(admin_tok)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), ShadowAuditServerHandler)
+    server.console_token = admin_tok
+    server.ingest_token = ingest_tok
+    port = server.server_port
+    t = threading.Thread(target=server.serve_forever, daemon=True)
+    t.start()
+    base_url = f"http://127.0.0.1:{port}"
+
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            return None
+
+    no_redirect_opener = urllib.request.build_opener(NoRedirect)
+
+    try:
+        # 1. Local Linux binary in dist/ is served directly (200 OK)
+        with urllib.request.urlopen(f"{base_url}/api/deploy/linux/binary") as resp:
+            assert resp.status == 200
+            assert resp.read() == b"ELF_MOCK_BINARY"
+
+        # 2. Missing cross-OS binaries (Windows .exe, macOS arm64, macOS x86_64) redirect (302) to GitHub Releases
+        for route, expected_bin in (
+            ("/api/deploy/windows/exe", "shadow-audit-windows-x64.exe"),
+            ("/api/deploy/macos/arm64", "shadow-audit-darwin-arm64"),
+            ("/api/deploy/macos/x86_64", "shadow-audit-darwin-x86_64"),
+        ):
+            with pytest.raises(urllib.error.HTTPError) as exc_info:
+                no_redirect_opener.open(f"{base_url}{route}")
+            assert exc_info.value.code == 302
+            assert exc_info.value.headers["Location"].endswith(f"/{expected_bin}")
+
+        # 3. If Windows .exe is placed in dist/, it is served directly (200 OK)
+        win_bin = dist_dir / "shadow-audit-windows-x64.exe"
+        win_bin.write_bytes(b"MZ_MOCK_WINDOWS_EXE")
+        with urllib.request.urlopen(f"{base_url}/api/deploy/windows/exe") as resp:
+            assert resp.status == 200
+            assert resp.read() == b"MZ_MOCK_WINDOWS_EXE"
+
+        # 4. Test `shadow-audit install-agent --console-url <url> --token <ingest_tok>`
+        monkeypatch.setattr("socket.gethostname", lambda: "smb-win-workstation-01")
+        rc = cli.main([
+            "install-agent",
+            "--console-url", base_url,
+            "--token", ingest_tok,
+            "--out-dir", str(out_dir),
+        ])
+        assert rc == 0
+        dropped_file = drop_dir / "audit_smb-win-workstation-01.json"
+        assert dropped_file.exists()
+        dropped_data = json.loads(dropped_file.read_text(encoding="utf-8"))
+        assert dropped_data["host"] == "smb-win-workstation-01"
+
+        # 5. Test zero-arg execution (double-click standalone binary behavior)
+        rc_noarg = cli.main([])
+        assert rc_noarg == 0
+        assert (out_dir / "audit_results.json").exists()
+    finally:
+        server.shutdown()
+        server.server_close()
