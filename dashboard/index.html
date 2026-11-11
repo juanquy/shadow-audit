@@ -555,6 +555,142 @@
     margin-top: 1rem;
   }
 
+  /* Help & Deployment Guide Section */
+  .help-container {
+    display: none;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+  .help-container.active {
+    display: flex;
+  }
+  .help-toc-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    background: #090c10;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 0.75rem 1rem;
+    position: sticky;
+    top: 0.5rem;
+    z-index: 20;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  }
+  .help-toc-title {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    margin-right: 0.5rem;
+  }
+  .help-pill {
+    background: #1e293b;
+    color: #cbd5e1;
+    padding: 0.35rem 0.75rem;
+    border-radius: 9999px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    text-decoration: none;
+    border: 1px solid #334155;
+    transition: all 0.2s;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .help-pill:hover {
+    background: var(--accent-blue);
+    color: #ffffff;
+    border-color: var(--accent-blue);
+  }
+  .help-card {
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 1.75rem;
+    scroll-margin-top: 5rem;
+  }
+  .help-card h3 {
+    margin: 0 0 0.5rem;
+    font-size: 1.2rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--text-primary);
+  }
+  .help-card h4 {
+    margin: 1.25rem 0 0.5rem;
+    font-size: 1rem;
+    color: var(--accent-blue);
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .help-card p {
+    color: #cbd5e1;
+    font-size: 0.88rem;
+    line-height: 1.6;
+    margin: 0.5rem 0 1rem;
+  }
+  .callout-box {
+    border-radius: 8px;
+    padding: 1rem 1.25rem;
+    margin: 1rem 0;
+    font-size: 0.86rem;
+    line-height: 1.55;
+  }
+  .callout-box.info {
+    background: rgba(56, 189, 248, 0.08);
+    border-left: 4px solid var(--accent-blue);
+    color: #e0f2fe;
+  }
+  .callout-box.warning {
+    background: rgba(251, 191, 36, 0.08);
+    border-left: 4px solid var(--accent-amber);
+    color: #fef3c7;
+  }
+  .callout-box.success {
+    background: rgba(52, 211, 153, 0.08);
+    border-left: 4px solid var(--accent-green);
+    color: #d1fae5;
+  }
+  .step-list {
+    margin: 0.75rem 0 1rem 1.25rem;
+    padding: 0;
+    font-size: 0.88rem;
+    color: #cbd5e1;
+    line-height: 1.65;
+  }
+  .step-list li {
+    margin-bottom: 0.5rem;
+  }
+  .step-list strong {
+    color: #f8fafc;
+  }
+  .help-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 1rem 0;
+    font-size: 0.85rem;
+  }
+  .help-table th, .help-table td {
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border-color);
+  }
+  .help-table th {
+    background: #090c10;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    font-size: 0.72rem;
+    letter-spacing: 0.05em;
+  }
+  .help-table td {
+    background: rgba(255, 255, 255, 0.01);
+  }
+
   footer {
     margin-top: 3rem;
     padding-top: 1.5rem;
@@ -589,6 +725,9 @@
     </button>
     <button class="nav-btn" id="btn-nav-deploy" onclick="switchMainTab('deploy')">
       <span>🚀 Fleet Deployment &amp; MDM Enrolment</span>
+    </button>
+    <button class="nav-btn" id="btn-nav-help" onclick="switchMainTab('help')">
+      <span>📖 Administrator Deployment Guide</span>
     </button>
   </nav>
 
@@ -808,6 +947,9 @@
           <span>Console Target:</span>
           <code id="deploy-console-url">http://...</code>
         </div>
+        <button class="help-pill" onclick="switchMainTab('help')" style="padding: 0.45rem 0.85rem; font-size: 0.82rem;">
+          <span>📖 Deployment &amp; Token Guide</span>
+        </button>
       </div>
     </div>
 
@@ -1025,6 +1167,390 @@
       </div>
     </div>
   </div><!-- /deploy-view -->
+
+  <!-- View 3: Administrator Deployment & Token Guide -->
+  <div id="help-view" class="help-container">
+    <div class="deploy-header-banner">
+      <div>
+        <h2 style="margin: 0 0 0.25rem; font-size: 1.4rem;">📖 Administrator Deployment &amp; Token Guide</h2>
+        <p style="margin: 0; color: var(--text-secondary); font-size: 0.9rem;">
+          Comprehensive step-by-step documentation for deploying ShadowAudit agents across Windows (.exe &amp; Intune), macOS (Binary &amp; Jamf), and Linux (Binary &amp; Ansible), obtaining and using authorization tokens, and consolidating fleet compliance.
+        </p>
+      </div>
+      <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+        <button class="btn-download" onclick="switchMainTab('deploy')" style="font-size: 0.85rem; padding: 0.5rem 1rem;">
+          <span>🚀 Go to Fleet Deployment UI</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Sticky Table of Contents Quick Nav -->
+    <div class="help-toc-bar">
+      <span class="help-toc-title">Quick Jump:</span>
+      <a class="help-pill" href="#guide-tokens">🔑 Token Architecture</a>
+      <a class="help-pill" href="#guide-windows">🪟 Windows (.exe &amp; Intune)</a>
+      <a class="help-pill" href="#guide-macos">🍎 macOS (Binary &amp; Jamf)</a>
+      <a class="help-pill" href="#guide-linux">🐧 Linux (Binary &amp; Ansible)</a>
+      <a class="help-pill" href="#guide-quick">⚡ Quick 1-Line Test</a>
+      <a class="help-pill" href="#guide-consolidation">📊 Fleet Consolidation</a>
+      <a class="help-pill" href="#guide-faq">🛡️ Firewall &amp; Security FAQ</a>
+    </div>
+
+    <!-- Section 1: Token Architecture -->
+    <div class="help-card" id="guide-tokens">
+      <h3>🔑 1. Understanding &amp; Obtaining Authorization Tokens</h3>
+      <p>
+        ShadowAudit enforces a zero-trust, role-separated token architecture. Workstation agents deployed across your corporate fleet only receive a restricted, write-only ingestion token that cannot access reports or read other machines' telemetry.
+      </p>
+
+      <table class="help-table">
+        <thead>
+          <tr>
+            <th style="width: 22%;">Token Type</th>
+            <th style="width: 18%;">Prefix</th>
+            <th style="width: 28%;">Permissions &amp; Capability</th>
+            <th>Where to Find It &amp; Where to Use</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Administrator Token</strong><br><span style="color: var(--accent-red); font-size: 0.75rem;">KEEP SECRET</span></td>
+            <td><code>sat_live_...</code></td>
+            <td>
+              • Root console access &amp; UI unlock<br>
+              • Triggers fleet consolidation (<code>POST /api/consolidate</code>)<br>
+              • Downloads signed ISO 42001 master certificates &amp; AI-BOMs<br>
+              • Reads prioritized AXIOM triage queue
+            </td>
+            <td>
+              <strong>Where to Find:</strong><br>
+              1. Console startup banner in your terminal (<code>• Admin Token: sat_live_...</code>)<br>
+              2. On appliance server file: <code>fleet_audits/.console_token</code><br>
+              3. Environment variable: <code>SHADOW_AUDIT_CONSOLE_TOKEN</code><br><br>
+              <strong>Where to Use:</strong><br>
+              Paste into the <strong>Admin Token</strong> box in the Fleet Deployment tab, or supply via <code>X-Console-Token</code> HTTP header.
+            </td>
+          </tr>
+          <tr>
+            <td><strong>Workstation Ingest Token</strong><br><span style="color: var(--accent-green); font-size: 0.75rem;">SAFE FOR SCRIPTS</span></td>
+            <td><code>sat_drop_...</code></td>
+            <td>
+              • <strong>Write-only endpoint ingestion</strong> (<code>POST /api/drop</code>)<br>
+              • Transmits encrypted/signed workstation audit JSON packets<br>
+              • <em>Cannot</em> read fleet reports, cannot view other workstations, cannot change server config
+            </td>
+            <td>
+              <strong>Where to Find:</strong><br>
+              1. Automatically printed in console startup terminal banner (<code>• Agent Drop Token: sat_drop_...</code>)<br>
+              2. <strong>Auto-injected into the UI:</strong> Enter your Admin Token in the Deploy tab and all script downloads &amp; copyable commands are automatically filled with your active drop token!<br>
+              3. Environment variable: <code>SHADOW_AUDIT_INGEST_TOKEN</code><br><br>
+              <strong>Where to Use:</strong><br>
+              Embed in Intune install scripts, Jamf policies, Ansible playbooks, or pass via <code>--token</code> in the standalone executable.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout-box info">
+        <strong>💡 Automatic UI Token Injection:</strong>
+        When you paste your <code>sat_live_...</code> Admin Token into the input field at the top-right of the <strong>Fleet Deployment</strong> tab and click <strong>Unlock</strong> (or visit <code>http://&lt;CONSOLE&gt;:8080/?token=sat_live_...</code>), the dashboard securely queries the appliance backend and automatically populates your active drop token (<code>sat_drop_...</code>) and live server URL across all copyable commands and downloadable script packages!
+      </div>
+    </div>
+
+    <!-- Section 2: Windows Deployment Guide -->
+    <div class="help-card" id="guide-windows">
+      <h3>🪟 2. Windows Deployment Guide</h3>
+      <p>
+        ShadowAudit supports two distinct deployment paths on Windows: a zero-dependency standalone executable (<code>.exe</code>) designed for small businesses and manual technicians, and an enterprise-grade Microsoft Intune Win32 App package (<code>.intunewin</code>).
+      </p>
+
+      <h4>Option A: Standalone Executable (.exe) — Best for Small Businesses (No MDM Required)</h4>
+      <p>
+        Ideal for organizations with 5 to 100 endpoints that do not have Microsoft Intune, or for IT technicians performing manual audits. Requires zero external runtime installations (no Python, no Node.js).
+      </p>
+
+      <ol class="step-list">
+        <li>
+          <strong>Download the executable:</strong> Click <strong>⬇️ Download shadow-audit-windows-x64.exe</strong> in the Fleet Deployment tab.
+        </li>
+        <li>
+          <strong>Distribute or place the binary:</strong> Copy <code>shadow-audit-windows-x64.exe</code> onto target computers (e.g., to <code>C:\Program Files\ShadowAudit\</code> or run from a network share/USB stick).
+        </li>
+        <li>
+          <strong>Run manual enrollment &amp; baseline scan:</strong> Open PowerShell or Command Prompt on the client computer and run:
+          <div class="code-display">
+            <span id="help-code-win-exe">.\shadow-audit-windows-x64.exe install-agent --console-url "http://<CONSOLE_URL>:8080" --token "<INGEST_TOKEN>"</span>
+            <button class="copy-btn" onclick="copyCode('help-code-win-exe', this)">Copy</button>
+          </div>
+          <em>What this does:</em> Conducts a read-only passive scan of processes, browser extensions, MCP configurations, local LLM daemons, and environment API keys, then transmits the audit packet directly to the console appliance via HTTP POST.
+        </li>
+        <li>
+          <strong>(Optional) Automate recurring daily scans via Windows Task Scheduler:</strong> Run the following command in PowerShell as Administrator to schedule an automated daily scan at 09:00 AM:
+          <div class="code-display">
+            <span id="help-code-win-task">$Action = New-ScheduledTaskAction -Execute "C:\Program Files\ShadowAudit\shadow-audit-windows-x64.exe" -Argument "install-agent --console-url `"http://<CONSOLE_URL>:8080`" --token `"<INGEST_TOKEN>`""
+$Trigger = New-ScheduledTaskTrigger -Daily -At 9:00AM
+Register-ScheduledTask -TaskName "ShadowAuditDailyScan" -Action $Action -Trigger $Trigger -User "SYSTEM" -RunLevel Highest</span>
+            <button class="copy-btn" onclick="copyCode('help-code-win-task', this)">Copy</button>
+          </div>
+        </li>
+        <li>
+          <strong>Interactive Double-Click Mode:</strong> If a user or technician double-clicks <code>shadow-audit-windows-x64.exe</code> in Windows Explorer with no command-line arguments, it automatically executes a local audit, writes the results to <code>audit_output/</code>, and opens the local governance report in their default web browser.
+        </li>
+      </ol>
+
+      <h4>Option B: Microsoft Intune (Win32 App) — Best for Enterprise Windows Fleets</h4>
+      <p>
+        Deploy silently and automatically to thousands of enrolled corporate laptops and desktops via Microsoft Intune / Endpoint Manager.
+      </p>
+
+      <ol class="step-list">
+        <li>
+          <strong>Download packages:</strong> Download <strong>shadow-audit.intunewin</strong> and <strong>install.ps1</strong> from the Fleet Deployment tab.
+        </li>
+        <li>
+          <strong>Create new Win32 App in Intune:</strong>
+          In <a href="https://endpoint.microsoft.com" target="_blank" style="color: var(--accent-blue); text-decoration: underline;">Microsoft Intune Admin Center</a>, navigate to <strong>Apps</strong> &gt; <strong>Windows</strong> &gt; click <strong>Add</strong> &gt; select <strong>Windows app (Win32)</strong>.
+        </li>
+        <li>
+          <strong>Upload package file:</strong> Click <strong>Select app package file</strong> and choose the downloaded <code>shadow-audit.intunewin</code>.
+        </li>
+        <li>
+          <strong>App Information:</strong>
+          Fill in Name = <code>ShadowAudit Endpoint AI Governance Agent</code>, Description = <code>Continuous multi-surface AI and MCP telemetry sensor</code>, Publisher = <code>FreshBeats / Virgee</code>.
+        </li>
+        <li>
+          <strong>Program Settings:</strong>
+          <ul style="margin: 0.25rem 0 0.5rem 1rem;">
+            <li><strong>Install command:</strong>
+              <div class="code-display" style="margin: 0.35rem 0;">
+                <span id="help-code-intune-cmd">powershell.exe -ExecutionPolicy Bypass -File install.ps1 -ConsoleUrl "http://<CONSOLE_URL>:8080" -ConsoleToken "<INGEST_TOKEN>"</span>
+                <button class="copy-btn" onclick="copyCode('help-code-intune-cmd', this)">Copy</button>
+              </div>
+            </li>
+            <li><strong>Uninstall command:</strong> <code>powershell.exe -ExecutionPolicy Bypass -File uninstall.ps1</code></li>
+            <li><strong>Install behavior:</strong> <code>System</code></li>
+            <li><strong>Device restart behavior:</strong> <code>No specific action</code></li>
+          </ul>
+        </li>
+        <li>
+          <strong>Requirements:</strong>
+          Operating system architecture = <code>64-bit</code>, Minimum operating system = <code>Windows 10 1607</code> (or newer).
+        </li>
+        <li>
+          <strong>Detection Rules:</strong>
+          Select <strong>Rules format: Manually configure detection rules</strong> &gt; click <strong>+ Add</strong>:
+          <ul style="margin: 0.25rem 0 0.5rem 1rem;">
+            <li><strong>Rule type:</strong> <code>File</code></li>
+            <li><strong>Path:</strong> <code>C:\Program Files\ShadowAudit</code></li>
+            <li><strong>File or folder:</strong> <code>shadow-audit.exe</code></li>
+            <li><strong>Detection method:</strong> <code>File or folder exists</code></li>
+          </ul>
+        </li>
+        <li>
+          <strong>Assignments:</strong> Assign as <strong>Required</strong> to your targeted corporate Windows device groups.
+        </li>
+      </ol>
+    </div>
+
+    <!-- Section 3: macOS Deployment Guide -->
+    <div class="help-card" id="guide-macos">
+      <h3>🍎 3. macOS Deployment Guide</h3>
+      <p>
+        Deploy natively to macOS endpoints across Apple Silicon (M1–M4) and Intel architectures, either via direct standalone binary execution or fleet-wide via Jamf Pro.
+      </p>
+
+      <h4>Option A: Standalone Native Binary — Best for Small Studios &amp; Dev Workstations</h4>
+      <ol class="step-list">
+        <li>
+          <strong>Download native binary:</strong> Download <strong>shadow-audit-darwin-arm64</strong> (for Apple Silicon M1/M2/M3/M4) or <strong>shadow-audit-darwin-x86_64</strong> (for Intel Macs).
+        </li>
+        <li>
+          <strong>Make executable:</strong> Open Terminal and run:
+          <div class="code-display">
+            <span>chmod +x shadow-audit-darwin-arm64</span>
+          </div>
+        </li>
+        <li>
+          <strong>Execute enrollment scan:</strong>
+          <div class="code-display">
+            <span id="help-code-mac-exe">./shadow-audit-darwin-arm64 install-agent --console-url "http://<CONSOLE_URL>:8080" --token "<INGEST_TOKEN>"</span>
+            <button class="copy-btn" onclick="copyCode('help-code-mac-exe', this)">Copy</button>
+          </div>
+        </li>
+        <li>
+          <strong>(Optional) Install persistent system LaunchDaemon:</strong>
+          Move the binary to <code>/usr/local/bin/shadow-audit</code>, download <code>com.virgee.shadowaudit.plist</code> to <code>/Library/LaunchDaemons/</code>, and load it:
+          <div class="code-display">
+            <span>sudo cp shadow-audit-darwin-arm64 /usr/local/bin/shadow-audit
+sudo cp com.virgee.shadowaudit.plist /Library/LaunchDaemons/
+sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span>
+          </div>
+        </li>
+      </ol>
+
+      <h4>Option B: Jamf Pro Computer Policy — Best for Enterprise Mac Fleets</h4>
+      <ol class="step-list">
+        <li>
+          <strong>Download installer script:</strong> Download <strong>jamf_install.sh</strong> from the Fleet Deployment tab.
+        </li>
+        <li>
+          <strong>Add script to Jamf Pro:</strong> In Jamf Pro, go to <strong>Settings</strong> &gt; <strong>Computer Management</strong> &gt; <strong>Scripts</strong> &gt; click <strong>+ New</strong>.
+        </li>
+        <li>
+          <strong>Configure Script Parameters:</strong>
+          Paste the contents of <code>jamf_install.sh</code>. Under <strong>Parameter Labels</strong>, set:
+          <ul style="margin: 0.25rem 0 0.5rem 1rem;">
+            <li><strong>Parameter 4:</strong> <code>Console Appliance URL</code></li>
+            <li><strong>Parameter 5:</strong> <code>Ingest Token</code></li>
+          </ul>
+        </li>
+        <li>
+          <strong>Create Computer Policy:</strong> Navigate to <strong>Computers</strong> &gt; <strong>Policies</strong> &gt; click <strong>+ New</strong>.
+          <ul style="margin: 0.25rem 0 0.5rem 1rem;">
+            <li><strong>General:</strong> Trigger = <code>Recurring Check-in</code> or <code>Enrollment Complete</code>, Execution Frequency = <code>Once per computer</code>.</li>
+            <li><strong>Scripts Payload:</strong> Add <code>jamf_install.sh</code>, enter your console URL for Parameter 4 and ingest token for Parameter 5.</li>
+            <li><strong>Scope:</strong> Target your desired Mac computer smart groups.</li>
+          </ul>
+        </li>
+      </ol>
+    </div>
+
+    <!-- Section 4: Linux Deployment Guide -->
+    <div class="help-card" id="guide-linux">
+      <h3>🐧 4. Linux Deployment Guide</h3>
+      <p>
+        Deploy across Linux workstations, GPU servers, and development machines using the zero-dependency standalone binary, a 1-line curl quick installer, or automated Ansible playbooks.
+      </p>
+
+      <h4>Option A: Standalone Binary Execution</h4>
+      <ol class="step-list">
+        <li>
+          <strong>Download binary:</strong> Download <strong>shadow-audit-linux-x86_64</strong> from the Fleet Deployment tab.
+        </li>
+        <li>
+          <strong>Make executable and run enrollment:</strong>
+          <div class="code-display">
+            <span id="help-code-linux-exe">chmod +x shadow-audit-linux-x86_64 && ./shadow-audit-linux-x86_64 install-agent --console-url "http://<CONSOLE_URL>:8080" --token "<INGEST_TOKEN>"</span>
+            <button class="copy-btn" onclick="copyCode('help-code-linux-exe', this)">Copy</button>
+          </div>
+        </li>
+      </ol>
+
+      <h4>Option B: Quick 1-Line Curl Installer</h4>
+      <p>Installs the binary to <code>/usr/local/bin/shadow-audit</code>, runs an initial baseline audit, and transmits the drop to the central console:</p>
+      <div class="code-display">
+        <span id="help-code-linux-curl">curl -fsSL 'http://<CONSOLE_URL>:8080/api/deploy/linux/install.sh?token=<INGEST_TOKEN>' | sh</span>
+        <button class="copy-btn" onclick="copyCode('help-code-linux-curl', this)">Copy</button>
+      </div>
+
+      <h4>Option C: Ansible Fleet Playbook Rollout</h4>
+      <ol class="step-list">
+        <li>
+          <strong>Download configuration files:</strong> Download <strong>playbook.yml</strong> and <strong>inventory.ini</strong> from the Fleet Deployment tab.
+        </li>
+        <li>
+          <strong>Add target nodes to inventory:</strong> Edit <code>inventory.ini</code> with the IP addresses or hostnames of your Linux workstations and GPU servers.
+        </li>
+        <li>
+          <strong>Execute playbook from your control machine:</strong>
+          <div class="code-display">
+            <span id="help-code-ansible-cmd">ansible-playbook -i inventory.ini playbook.yml -e "console_url=http://<CONSOLE_URL>:8080 console_token=<INGEST_TOKEN>"</span>
+            <button class="copy-btn" onclick="copyCode('help-code-ansible-cmd', this)">Copy</button>
+          </div>
+          <em>What this does:</em> Deploys the binary, provisions a persistent <code>systemd</code> service and timer that executes daily at 09:00 AM at low CPU priority (<code>Nice=19</code>), and drops an immediate baseline audit.
+        </li>
+      </ol>
+    </div>
+
+    <!-- Section 5: Quick Single-Workstation Test -->
+    <div class="help-card" id="guide-quick">
+      <h3>⚡ 5. Quick Single-Workstation Test (1-Line Commands)</h3>
+      <p>
+        Before executing wide fleet rollouts, run these single-line test commands in your terminal or PowerShell prompt to verify connectivity and validate telemetry ingestion:
+      </p>
+
+      <div class="config-item">
+        <label>macOS / Linux (Bash / Zsh)</label>
+        <div class="code-display">
+          <span id="help-quick-unix">curl -fsSL 'http://<CONSOLE_URL>:8080/api/deploy/linux/install.sh?token=<INGEST_TOKEN>' | sh</span>
+          <button class="copy-btn" onclick="copyCode('help-quick-unix', this)">Copy</button>
+        </div>
+      </div>
+
+      <div class="config-item" style="margin-top: 1rem;">
+        <label>Windows (PowerShell as Administrator)</label>
+        <div class="code-display">
+          <span id="help-quick-win">irm "http://<CONSOLE_URL>:8080/api/deploy/windows/install.ps1?token=<INGEST_TOKEN>" | iex</span>
+          <button class="copy-btn" onclick="copyCode('help-quick-win', this)">Copy</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 6: Fleet Consolidation -->
+    <div class="help-card" id="guide-consolidation">
+      <h3>📊 6. Verifying Fleet Drops &amp; Consolidating Master Certificates</h3>
+      <p>
+        As workstations execute their scans, their audit packets arrive at <code>POST /api/drop</code> and are saved under <code>fleet_audits/audit_&lt;hostname&gt;.json</code>.
+      </p>
+
+      <ol class="step-list">
+        <li>
+          <strong>Verify Received Endpoints:</strong> Check the <strong>Fleet Governance</strong> dashboard header or call <code>GET /api/status</code> to confirm the number of received workstation drops.
+        </li>
+        <li>
+          <strong>Trigger Fleet Consolidation:</strong>
+          Consolidate all incoming workstation audits into a company-wide ISO/IEC 42001 evidence certificate, aggregated CycloneDX AI-BOM, and AXIOM neural triage queue:
+          <ul style="margin: 0.25rem 0 0.5rem 1rem;">
+            <li><strong>Via Web Dashboard:</strong> Navigate to the <strong>Fleet Governance</strong> tab and click <strong>⚡ Consolidate Fleet</strong>.</li>
+            <li><strong>Via Appliance CLI:</strong>
+              <div class="code-display" style="margin: 0.35rem 0;">
+                <span>shadow-audit consolidate --dir ./fleet_audits --triage</span>
+              </div>
+            </li>
+            <li><strong>Via REST API:</strong>
+              <div class="code-display" style="margin: 0.35rem 0;">
+                <span>curl -X POST http://<CONSOLE_URL>:8080/api/consolidate -H "X-Console-Token: <ADMIN_TOKEN>"</span>
+              </div>
+            </li>
+          </ul>
+        </li>
+        <li>
+          <strong>Generated Enterprise Artifacts:</strong>
+          Consolidation writes three cryptographically attested artifacts to <code>audit_output/</code>:
+          <ul style="margin: 0.25rem 0 0.5rem 1rem;">
+            <li><code>fleet_compliance_certificate.json</code> &amp; <code>.md</code>: Master ISO 42001:2023 &amp; NIST AI RMF audit certificate with SHA-256 seal.</li>
+            <li><code>company_ai_bom.json</code>: Complete organization-wide CycloneDX AI-BOM inventory.</li>
+            <li><code>analyst_queue.json</code>: Prioritized AXIOM neural triage queue with multi-stream attention attributions.</li>
+          </ul>
+        </li>
+      </ol>
+    </div>
+
+    <!-- Section 7: Firewall & Security FAQ -->
+    <div class="help-card" id="guide-faq">
+      <h3>🛡️ 7. Security Architecture, Firewall &amp; Network FAQ</h3>
+
+      <div class="callout-box success">
+        <strong>🔒 Air-Gapped Operation &amp; Zero External Egress:</strong>
+        ShadowAudit is completely air-gapped and requires zero public internet connection. All process inspections, MCP analyses, AI-BOM compilations, and cryptographic SHA-256 seals are calculated 100% locally on-device. Workstations only require network line-of-sight to your internal console appliance.
+      </div>
+
+      <ol class="step-list">
+        <li>
+          <strong>Firewall Rules:</strong> Ensure inbound TCP traffic on port <code>8080</code> (or your configured port) is permitted on the console appliance host from your internal workstation subnets.
+        </li>
+        <li>
+          <strong>HTTPS / TLS Reverse Proxy:</strong> In production environments, place Nginx, Caddy, or an enterprise load balancer in front of the ShadowAudit console to terminate TLS and enforce HTTPS.
+        </li>
+        <li>
+          <strong>Workstation Performance Impact:</strong> Less than 0.1% CPU overhead. Audits complete in $<2$ seconds passively inspecting processes and configuration files with zero kernel drivers, packet sniffing, or background hooks.
+        </li>
+        <li>
+          <strong>Data Privacy:</strong> Raw file contents, source code, and employee passwords are never read or stored. Only AI process signatures, MCP tool declarations, and model names are captured for regulatory compliance.
+        </li>
+      </ol>
+    </div>
+  </div><!-- /help-view -->
 
   <footer>
     <div>ShadowAudit Airgapped Governance Engine • Read-Only Inspection • Canonical Determinism</div>
@@ -1298,8 +1824,13 @@
     function switchMainTab(tab) {
       document.getElementById('btn-nav-gov').classList.toggle('active', tab === 'governance');
       document.getElementById('btn-nav-deploy').classList.toggle('active', tab === 'deploy');
+      document.getElementById('btn-nav-help').classList.toggle('active', tab === 'help');
       document.getElementById('governance-view').style.display = tab === 'governance' ? 'block' : 'none';
       document.getElementById('deploy-view').classList.toggle('active', tab === 'deploy');
+      document.getElementById('help-view').classList.toggle('active', tab === 'help');
+      if (tab === 'help') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     }
 
     function switchPlatformTab(platform) {
@@ -1386,6 +1917,34 @@
 
       const codeQuickWin = document.getElementById("code-quick-win");
       if (codeQuickWin) codeQuickWin.textContent = `irm "${origin}/api/deploy/windows/install.ps1?token=${ingestToken}" | iex`;
+
+      // Help Guide Dynamic Snippets
+      const helpCodeWinExe = document.getElementById("help-code-win-exe");
+      if (helpCodeWinExe) helpCodeWinExe.textContent = `.\\shadow-audit-windows-x64.exe install-agent --console-url "${origin}" --token "${ingestToken}"`;
+
+      const helpCodeWinTask = document.getElementById("help-code-win-task");
+      if (helpCodeWinTask) helpCodeWinTask.textContent = `$Action = New-ScheduledTaskAction -Execute "C:\\Program Files\\ShadowAudit\\shadow-audit-windows-x64.exe" -Argument "install-agent --console-url \`"${origin}\`" --token \`"${ingestToken}\`""\n$Trigger = New-ScheduledTaskTrigger -Daily -At 9:00AM\nRegister-ScheduledTask -TaskName "ShadowAuditDailyScan" -Action $Action -Trigger $Trigger -User "SYSTEM" -RunLevel Highest`;
+
+      const helpCodeIntuneCmd = document.getElementById("help-code-intune-cmd");
+      if (helpCodeIntuneCmd) helpCodeIntuneCmd.textContent = `powershell.exe -ExecutionPolicy Bypass -File install.ps1 -ConsoleUrl "${origin}" -ConsoleToken "${ingestToken}"`;
+
+      const helpCodeMacExe = document.getElementById("help-code-mac-exe");
+      if (helpCodeMacExe) helpCodeMacExe.textContent = `./shadow-audit-darwin-arm64 install-agent --console-url "${origin}" --token "${ingestToken}"`;
+
+      const helpCodeLinuxExe = document.getElementById("help-code-linux-exe");
+      if (helpCodeLinuxExe) helpCodeLinuxExe.textContent = `chmod +x shadow-audit-linux-x86_64 && ./shadow-audit-linux-x86_64 install-agent --console-url "${origin}" --token "${ingestToken}"`;
+
+      const helpCodeLinuxCurl = document.getElementById("help-code-linux-curl");
+      if (helpCodeLinuxCurl) helpCodeLinuxCurl.textContent = `curl -fsSL '${origin}/api/deploy/linux/install.sh?token=${ingestToken}' | sh`;
+
+      const helpCodeAnsibleCmd = document.getElementById("help-code-ansible-cmd");
+      if (helpCodeAnsibleCmd) helpCodeAnsibleCmd.textContent = `ansible-playbook -i inventory.ini playbook.yml -e "console_url=${origin} console_token=${ingestToken}"`;
+
+      const helpQuickUnix = document.getElementById("help-quick-unix");
+      if (helpQuickUnix) helpQuickUnix.textContent = `curl -fsSL '${origin}/api/deploy/linux/install.sh?token=${ingestToken}' | sh`;
+
+      const helpQuickWin = document.getElementById("help-quick-win");
+      if (helpQuickWin) helpQuickWin.textContent = `irm "${origin}/api/deploy/windows/install.ps1?token=${ingestToken}" | iex`;
     }
 
     initDeployUrls();
