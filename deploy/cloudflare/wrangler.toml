@@ -12,3 +12,7 @@ routes = [
 EMAIL_FROM = "ShadowAudit Security <info@freshbeats.ai>"
 SMTP_HOST = "smtp.larksuite.com"
 SMTP_PORT = "465"
+
+[[kv_namespaces]]
+binding = "LICENSES_KV"
+id = "07407f0c149f416f89ab4df21304fd69"

@@ -385,6 +385,584 @@ async function dispatchLicenseEmail(env, { to, companyName, tier, seats, expires
 }
 
 // ------------------------------------------------------------------------------
+// 2c. Vendor Admin Portal Authentication & UI (/admin)
+// ------------------------------------------------------------------------------
+function isAdminAuthorized(request, env) {
+  const secret = env.ADMIN_SECRET;
+  if (!secret || secret.trim() === "") return false;
+
+  const authHeader = request.headers.get("Authorization") || "";
+  if (authHeader.startsWith("Bearer ")) {
+    const token = authHeader.slice(7).trim();
+    if (timingSafeEqual(token, secret.trim())) return true;
+  }
+
+  const xAdmin = (request.headers.get("X-Admin-Secret") || "").trim();
+  if (xAdmin && timingSafeEqual(xAdmin, secret.trim())) return true;
+
+  const url = new URL(request.url);
+  const qKey = (url.searchParams.get("key") || "").trim();
+  if (qKey && timingSafeEqual(qKey, secret.trim())) return true;
+
+  return false;
+}
+
+async function listIssuedLicenses(env) {
+  if (!env.LICENSES_KV) return [];
+  const listed = await env.LICENSES_KV.list({ prefix: "license:", limit: 500 });
+  const records = await Promise.all(
+    listed.keys.map(async (k) => {
+      try {
+        const raw = await env.LICENSES_KV.get(k.name);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return { kv_key: k.name, ...parsed };
+      } catch (_) {
+        return null;
+      }
+    })
+  );
+  return records
+    .filter(Boolean)
+    .sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+}
+
+function renderAdminPortalHtml() {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ShadowAudit — Vendor License Manager</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --card: #151922;
+      --border: #242c3d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --blue: #38bdf8;
+      --purple: #a78bfa;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --red: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 2rem;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
+      padding-bottom: 1.25rem;
+      margin-bottom: 1.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    header h1 { margin: 0; font-size: 1.55rem; display: flex; align-items: center; gap: 0.6rem; }
+    header p { margin: 0.25rem 0 0; color: var(--muted); font-size: 0.88rem; }
+    .auth-bar {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+      background: #111827;
+      border: 1px solid var(--border);
+      padding: 0.45rem 0.75rem;
+      border-radius: 8px;
+    }
+    .auth-bar input {
+      background: transparent;
+      border: none;
+      color: var(--blue);
+      font-family: ui-monospace, monospace;
+      font-size: 0.85rem;
+      width: 220px;
+      outline: none;
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.75rem;
+    }
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem 1.25rem;
+    }
+    .stat-card b { display: block; font-size: 1.75rem; line-height: 1.15; }
+    .stat-card span { font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin-bottom: 1.75rem;
+    }
+    .panel h2 { margin: 0 0 1rem; font-size: 1.15rem; }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1rem;
+    }
+    .field label {
+      display: block;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 0.35rem;
+      font-weight: 600;
+    }
+    .field input, .field select {
+      width: 100%;
+      background: #090c10;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.6rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.9rem;
+    }
+    .preset-pills {
+      display: flex;
+      gap: 0.4rem;
+      flex-wrap: wrap;
+      margin-top: 0.4rem;
+    }
+    .pill-btn {
+      background: #111827;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      cursor: pointer;
+    }
+    .pill-btn:hover { color: var(--text); border-color: var(--blue); }
+    .btn {
+      background: #0284c7;
+      color: #fff;
+      border: none;
+      padding: 0.65rem 1.3rem;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    .btn:hover { background: #0369a1; }
+    .btn-sm {
+      background: #1f2937;
+      color: #e2e8f0;
+      border: 1px solid #374151;
+      padding: 0.28rem 0.6rem;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+    .btn-sm:hover { background: #374151; }
+    .result-box {
+      display: none;
+      margin-top: 1rem;
+      background: #090c10;
+      border: 1px solid rgba(52, 211, 153, 0.4);
+      border-radius: 8px;
+      padding: 1rem;
+    }
+    .key-mono {
+      font-family: ui-monospace, monospace;
+      font-size: 0.8rem;
+      color: var(--blue);
+      word-break: break-all;
+      background: #111827;
+      padding: 0.65rem;
+      border-radius: 6px;
+      margin: 0.5rem 0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 0.7rem 0.85rem;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      color: var(--muted);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      background: #111827;
+    }
+    .badge {
+      padding: 0.18rem 0.5rem;
+      border-radius: 5px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+    .badge.beta { background: rgba(167, 139, 250, 0.15); color: var(--purple); border: 1px solid rgba(167, 139, 250, 0.3); }
+    .badge.promo { background: rgba(251, 191, 36, 0.15); color: var(--amber); border: 1px solid rgba(251, 191, 36, 0.3); }
+    .badge.stripe { background: rgba(52, 211, 153, 0.15); color: var(--green); border: 1px solid rgba(52, 211, 153, 0.3); }
+    .badge.enterprise { background: rgba(56, 189, 248, 0.15); color: var(--blue); border: 1px solid rgba(56, 189, 248, 0.3); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>🛡️ ShadowAudit — Vendor License Studio</h1>
+        <p>Issue Beta, Promotional, &amp; Enterprise SA2 (Ed25519) licenses • Automatic Stripe Webhook remains active</p>
+      </div>
+      <div class="auth-bar">
+        <span style="font-size: 0.78rem; color: var(--muted);">Admin Key:</span>
+        <input id="admin-secret" type="password" placeholder="Paste ADMIN_SECRET..." />
+        <button class="btn-sm" onclick="saveSecretAndLoad()">Unlock</button>
+      </div>
+    </header>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <b id="stat-beta" style="color: var(--purple);">0 / 25</b>
+        <span>Beta Licenses Issued</span>
+      </div>
+      <div class="stat-card">
+        <b id="stat-promo" style="color: var(--amber);">0</b>
+        <span>Promotional / Comp</span>
+      </div>
+      <div class="stat-card">
+        <b id="stat-stripe" style="color: var(--green);">0</b>
+        <span>Paid Stripe Purchases</span>
+      </div>
+      <div class="stat-card">
+        <b id="stat-total" style="color: var(--blue);">0</b>
+        <span>Total Active Licenses</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>✨ Issue New License (Beta / Promo / Direct Deal)</h2>
+      <div class="form-grid">
+        <div class="field">
+          <label>Recipient Email</label>
+          <input id="f-email" type="email" placeholder="tester@company.com" />
+        </div>
+        <div class="field">
+          <label>Organization / Tester Name</label>
+          <input id="f-company" type="text" placeholder="FreshBeats Beta Tester" />
+        </div>
+        <div class="field">
+          <label>License Category</label>
+          <select id="f-source" onchange="applyCategoryPreset()">
+            <option value="beta">Beta Testing (Counts toward 25)</option>
+            <option value="promo">Promotional / VIP Comp</option>
+            <option value="enterprise">Direct B2B / Custom Deal</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Plan Tier</label>
+          <select id="f-tier" onchange="syncSeatsWithTier()">
+            <option value="startup">Startup (25 seats)</option>
+            <option value="growth">Growth (100 seats)</option>
+            <option value="enterprise">Enterprise (500 seats)</option>
+            <option value="partner">Partner (999 seats)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Endpoint Seat Limit</label>
+          <input id="f-seats" type="number" value="25" min="1" max="50000" />
+        </div>
+        <div class="field">
+          <label>Validity Duration (Days)</label>
+          <input id="f-days" type="number" value="30" min="1" max="3650" />
+          <div class="preset-pills">
+            <button type="button" class="pill-btn" onclick="setDays(14)">14d Trial</button>
+            <button type="button" class="pill-btn" onclick="setDays(30)">30d Beta</button>
+            <button type="button" class="pill-btn" onclick="setDays(90)">90d Promo</button>
+            <button type="button" class="pill-btn" onclick="setDays(365)">1 Year</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+        <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.88rem; cursor: pointer;">
+          <input id="f-send-email" type="checkbox" checked />
+          <span>Automatically email license key via Larksuite SMTP (<code>info@freshbeats.ai</code>)</span>
+        </label>
+        <button class="btn" id="btn-issue" onclick="issueManualLicense()">🚀 Issue &amp; Deliver License</button>
+      </div>
+
+      <div class="result-box" id="issue-result">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <strong id="res-title" style="color: var(--green);">✓ License Minted</strong>
+          <button class="btn-sm" onclick="copyText('res-key', this)">Copy Key</button>
+        </div>
+        <div class="key-mono" id="res-key"></div>
+        <div id="res-meta" style="font-size: 0.8rem; color: var(--muted);"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+        <h2 style="margin: 0;">📜 Issued Licenses Ledger (Stripe + Manual)</h2>
+        <button class="btn-sm" onclick="loadLedger()">↻ Refresh</button>
+      </div>
+      <div style="overflow-x: auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Issued</th>
+              <th>Source</th>
+              <th>Organization</th>
+              <th>Recipient Email</th>
+              <th>Tier / Seats</th>
+              <th>Expires</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="ledger-body">
+            <tr><td colspan="7" style="text-align: center; color: var(--muted);">Enter Admin Key above to view &amp; manage licenses.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function getSecret() {
+      const urlKey = new URLSearchParams(window.location.search).get("key");
+      if (urlKey) {
+        localStorage.setItem("sa_vendor_admin_secret", urlKey);
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+      const saved = localStorage.getItem("sa_vendor_admin_secret") || "";
+      const input = document.getElementById("admin-secret");
+      if (input && !input.value && saved) input.value = saved;
+      return (input && input.value.trim()) || saved;
+    }
+
+    function saveSecretAndLoad() {
+      const val = document.getElementById("admin-secret").value.trim();
+      if (val) localStorage.setItem("sa_vendor_admin_secret", val);
+      loadLedger();
+    }
+
+    function setDays(d) {
+      document.getElementById("f-days").value = d;
+    }
+
+    function syncSeatsWithTier() {
+      const t = document.getElementById("f-tier").value;
+      const map = { startup: 25, growth: 100, enterprise: 500, partner: 999 };
+      if (map[t]) document.getElementById("f-seats").value = map[t];
+    }
+
+    function applyCategoryPreset() {
+      const src = document.getElementById("f-source").value;
+      if (src === "beta") {
+        document.getElementById("f-tier").value = "startup";
+        document.getElementById("f-seats").value = 25;
+        document.getElementById("f-days").value = 30;
+      } else if (src === "promo") {
+        document.getElementById("f-tier").value = "growth";
+        document.getElementById("f-seats").value = 100;
+        document.getElementById("f-days").value = 90;
+      } else {
+        document.getElementById("f-tier").value = "enterprise";
+        document.getElementById("f-seats").value = 500;
+        document.getElementById("f-days").value = 365;
+      }
+    }
+
+    function copyText(id, btn) {
+      const text = document.getElementById(id).textContent.trim();
+      navigator.clipboard.writeText(text);
+      const prev = btn.textContent;
+      btn.textContent = "✓ Copied";
+      setTimeout(() => { btn.textContent = prev; }, 1200);
+    }
+
+    function copyRawKey(key, btn) {
+      navigator.clipboard.writeText(key);
+      const prev = btn.textContent;
+      btn.textContent = "✓ Copied";
+      setTimeout(() => { btn.textContent = prev; }, 1200);
+    }
+
+    async function issueManualLicense() {
+      const secret = getSecret();
+      if (!secret) {
+        alert("Please enter your ADMIN_SECRET in the top-right box first.");
+        return;
+      }
+      const email = document.getElementById("f-email").value.trim();
+      const company = document.getElementById("f-company").value.trim() || "FreshBeats Beta Tester";
+      const source = document.getElementById("f-source").value;
+      const tier = document.getElementById("f-tier").value;
+      const seats = Number(document.getElementById("f-seats").value) || 25;
+      const days = Number(document.getElementById("f-days").value) || 30;
+      const sendEmail = document.getElementById("f-send-email").checked;
+
+      if (sendEmail && !email) {
+        alert("Please enter a recipient email address (or uncheck automatic email).");
+        return;
+      }
+
+      const btn = document.getElementById("btn-issue");
+      btn.disabled = true;
+      btn.textContent = "Issuing...";
+
+      try {
+        const res = await fetch("/api/admin/issue", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + secret,
+          },
+          body: JSON.stringify({ email, company, source, tier, seats, days, send_email: sendEmail }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          alert("Error: " + (data.error || res.statusText));
+          return;
+        }
+        const box = document.getElementById("issue-result");
+        box.style.display = "block";
+        document.getElementById("res-title").textContent =
+          data.email_sent
+            ? "✓ License Issued & Emailed to " + data.email
+            : "✓ License Issued (Offline Key Ready)";
+        document.getElementById("res-key").textContent = data.license_key;
+        document.getElementById("res-meta").textContent =
+          "Org: " + data.company + " | Tier: " + data.tier.toUpperCase() + " (" + data.seats + " seats) | Expires: " + data.expires_at.split("T")[0];
+        loadLedger();
+      } catch (e) {
+        alert("Request failed: " + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🚀 Issue & Deliver License";
+      }
+    }
+
+    async function resendLicenseEmail(kvKey, btn) {
+      const secret = getSecret();
+      const orig = btn.textContent;
+      btn.textContent = "Sending...";
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/admin/resend", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + secret,
+          },
+          body: JSON.stringify({ kv_key: kvKey }),
+        });
+        const data = await res.json();
+        btn.textContent = data.email_sent ? "✓ Sent!" : "Failed";
+      } catch (_) {
+        btn.textContent = "Error";
+      } finally {
+        setTimeout(() => {
+          btn.textContent = orig;
+          btn.disabled = false;
+        }, 1800);
+      }
+    }
+
+    async function revokeRecord(kvKey) {
+      if (!confirm("Remove this license record from the ledger?")) return;
+      const secret = getSecret();
+      await fetch("/api/admin/delete", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer " + secret,
+        },
+        body: JSON.stringify({ kv_key: kvKey }),
+      });
+      loadLedger();
+    }
+
+    async function loadLedger() {
+      const secret = getSecret();
+      if (!secret) return;
+      const tbody = document.getElementById("ledger-body");
+      try {
+        const res = await fetch("/api/admin/licenses", {
+          headers: { "Authorization": "Bearer " + secret },
+        });
+        if (res.status === 401) {
+          tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--red);">Unauthorized: Invalid ADMIN_SECRET</td></tr>';
+          return;
+        }
+        const data = await res.json();
+        const items = data.licenses || [];
+
+        const betaCount = items.filter(x => x.source === "beta").length;
+        const promoCount = items.filter(x => x.source === "promo").length;
+        const stripeCount = items.filter(x => !x.source || x.source === "stripe").length;
+
+        document.getElementById("stat-beta").textContent = betaCount + " / 25";
+        document.getElementById("stat-promo").textContent = String(promoCount);
+        document.getElementById("stat-stripe").textContent = String(stripeCount);
+        document.getElementById("stat-total").textContent = String(items.length);
+
+        if (items.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);">No licenses recorded yet. Issue your first Beta or Promotional license above!</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = "";
+        items.forEach(item => {
+          const tr = document.createElement("tr");
+          const src = item.source || "stripe";
+          const created = (item.created_at || "").split("T")[0] || "—";
+          const exp = (item.expires_at || "").split("T")[0] || "—";
+          tr.innerHTML =
+            '<td style="font-family:monospace;color:var(--muted);">' + created + '</td>' +
+            '<td><span class="badge ' + src + '">' + src + '</span></td>' +
+            '<td><strong>' + escapeText(item.company || "") + '</strong></td>' +
+            '<td>' + escapeText(item.email || "—") + '</td>' +
+            '<td><code>' + escapeText((item.tier || "").toUpperCase()) + '</code> (' + (item.seats || 0) + ')</td>' +
+            '<td style="font-family:monospace;">' + exp + '</td>' +
+            '<td style="display:flex;gap:0.35rem;flex-wrap:wrap;">' +
+              '<button class="btn-sm" data-key="' + escapeAttr(item.license_key || "") + '" onclick="copyRawKey(this.dataset.key, this)">Copy Key</button>' +
+              (item.email ? '<button class="btn-sm" data-kv="' + escapeAttr(item.kv_key || "") + '" onclick="resendLicenseEmail(this.dataset.kv, this)">Resend Email</button>' : '') +
+              '<button class="btn-sm" style="color:var(--red);" data-kv="' + escapeAttr(item.kv_key || "") + '" onclick="revokeRecord(this.dataset.kv)">Delete</button>' +
+            '</td>';
+          tbody.appendChild(tr);
+        });
+      } catch (e) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--red);">Failed to load ledger: ' + e.message + '</td></tr>';
+      }
+    }
+
+    function escapeText(s) {
+      return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    }
+    function escapeAttr(s) {
+      return escapeText(s);
+    }
+
+    loadLedger();
+  </script>
+</body>
+</html>`;
+}
+
+// ------------------------------------------------------------------------------
 // 3. Worker Request Handler
 // ------------------------------------------------------------------------------
 export default {
@@ -402,6 +980,176 @@ export default {
         }),
         { headers: { "Content-Type": "application/json" } }
       );
+    }
+
+    // Vendor Admin Portal UI (/admin)
+    if (request.method === "GET" && (url.pathname === "/admin" || url.pathname === "/admin/")) {
+      return new Response(renderAdminPortalHtml(), {
+        status: 200,
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      });
+    }
+
+    // Vendor Admin API: List all issued licenses
+    if (request.method === "GET" && url.pathname === "/api/admin/licenses") {
+      if (!isAdminAuthorized(request, env)) {
+        return new Response(JSON.stringify({ error: "Unauthorized" }), {
+          status: 401,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      const licenses = await listIssuedLicenses(env);
+      return new Response(JSON.stringify({ licenses }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    // Vendor Admin API: Issue a manual Beta / Promotional / Enterprise license
+    if (request.method === "POST" && url.pathname === "/api/admin/issue") {
+      if (!isAdminAuthorized(request, env)) {
+        return new Response(JSON.stringify({ error: "Unauthorized" }), {
+          status: 401,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (!env.VENDOR_ED25519_PRIVKEY) {
+        return new Response(JSON.stringify({ error: "VENDOR_ED25519_PRIVKEY missing" }), {
+          status: 503,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+
+      let body = {};
+      try {
+        body = await request.json();
+      } catch (_) {
+        return new Response(JSON.stringify({ error: "Invalid JSON body" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+
+      const email = String(body.email || "").trim();
+      const companyName = String(body.company || "FreshBeats Beta Tester").trim();
+      const source = ["beta", "promo", "enterprise"].includes(body.source) ? body.source : "beta";
+      const tier = ["startup", "growth", "enterprise", "partner"].includes(body.tier) ? body.tier : "startup";
+      const seats = Math.max(1, Math.min(50000, parseInt(body.seats, 10) || 25));
+      const days = Math.max(1, Math.min(3650, parseInt(body.days, 10) || 30));
+      const sendEmail = body.send_email !== false;
+
+      const expiryDate = new Date();
+      expiryDate.setDate(expiryDate.getDate() + days);
+      const expiresAtIso = expiryDate.toISOString();
+
+      const licenseKey = await generateEd25519LicenseKey(
+        companyName,
+        tier,
+        seats,
+        expiresAtIso,
+        env.VENDOR_ED25519_PRIVKEY
+      );
+
+      let emailSent = false;
+      if (sendEmail && email) {
+        try {
+          const emailRes = await dispatchLicenseEmail(env, {
+            to: email,
+            companyName,
+            tier,
+            seats,
+            expiresAtIso,
+            licenseKey,
+          });
+          emailSent = Boolean(emailRes?.success);
+        } catch (err) {
+          console.error("Admin manual email dispatch error:", err);
+        }
+      }
+
+      const recordId = `manual_${source}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const record = {
+        company: companyName,
+        email,
+        source,
+        tier,
+        seats,
+        days,
+        expires_at: expiresAtIso,
+        license_key: licenseKey,
+        email_sent: emailSent,
+        created_at: new Date().toISOString(),
+      };
+
+      if (env.LICENSES_KV) {
+        await env.LICENSES_KV.put(`license:${recordId}`, JSON.stringify(record));
+      }
+
+      return new Response(JSON.stringify({ status: "issued", kv_key: `license:${recordId}`, ...record }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    // Vendor Admin API: Resend email for an existing license record
+    if (request.method === "POST" && url.pathname === "/api/admin/resend") {
+      if (!isAdminAuthorized(request, env)) {
+        return new Response(JSON.stringify({ error: "Unauthorized" }), {
+          status: 401,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      const { kv_key } = await request.json().catch(() => ({}));
+      if (!kv_key || !env.LICENSES_KV) {
+        return new Response(JSON.stringify({ error: "Missing kv_key or KV binding" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      const raw = await env.LICENSES_KV.get(kv_key);
+      if (!raw) {
+        return new Response(JSON.stringify({ error: "Record not found" }), {
+          status: 404,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      const rec = JSON.parse(raw);
+      if (!rec.email) {
+        return new Response(JSON.stringify({ error: "Record has no email address" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      const emailRes = await dispatchLicenseEmail(env, {
+        to: rec.email,
+        companyName: rec.company,
+        tier: rec.tier,
+        seats: rec.seats,
+        expiresAtIso: rec.expires_at,
+        licenseKey: rec.license_key,
+      });
+      return new Response(JSON.stringify({ email_sent: Boolean(emailRes?.success) }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    // Vendor Admin API: Delete a record from the ledger
+    if (request.method === "POST" && url.pathname === "/api/admin/delete") {
+      if (!isAdminAuthorized(request, env)) {
+        return new Response(JSON.stringify({ error: "Unauthorized" }), {
+          status: 401,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      const { kv_key } = await request.json().catch(() => ({}));
+      if (kv_key && env.LICENSES_KV) {
+        await env.LICENSES_KV.delete(kv_key);
+      }
+      return new Response(JSON.stringify({ deleted: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
     }
 
     // Stripe Webhook Endpoint
@@ -507,6 +1255,7 @@ export default {
             JSON.stringify({
               company: companyName,
               email: customerEmail,
+              source: "stripe",
               tier: tierInfo.tier,
               seats: tierInfo.seats,
               expires_at: expiresAtIso,
