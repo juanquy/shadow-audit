@@ -66,6 +66,91 @@ Designed around **four inviolable architectural invariants**:
 
 ---
 
+## 🏛️ System Architecture: Server / Agent Model
+
+ShadowAudit operates on a **Dual-Mode Single Binary Architecture**. The same lightweight binary (`< 15 MB`, zero external dependencies) or Python package can run in **Server Mode** or **Agent Mode**:
+
+```
+                       ┌────────────────────────────────────────┐
+                       │     Central Governance Appliance       │
+                       │       (Linux or Windows Server)        │
+                       │                                        │
+                       │ • Console Web UI: http://host:8080/    │
+                       │ • Direct Agent Download Center         │
+                       │ • Silent Ingestion: POST /api/drop     │
+                       │ • AXIOM Neural Triage & ISO 42001 Seal │
+                       └───────────────────▲────────────────────┘
+                                           │
+                    HTTPS / HTTP Drop Transmission (Bearer Token)
+                                           │
+             ┌─────────────────────────────┼─────────────────────────────┐
+             │                             │                             │
+  ┌──────────┴──────────┐       ┌──────────┴──────────┐       ┌──────────┴──────────┐
+  │ Windows Workstation │       │  macOS Workstation  │       │  Linux Workstation  │
+  │ • Standalone .exe   │       │ • Standalone binary │       │ • Standalone binary │
+  │ • Intune .intunewin │       │ • Jamf Pro LaunchD  │       │ • Ansible / systemd │
+  └─────────────────────┘       └─────────────────────┘       └─────────────────────┘
+```
+
+1. **Central Appliance Server (`shadow-audit serve`)**:
+   - Deployed on your internal Linux or Windows server.
+   - Hosts the interactive **Web Dashboard** (`http://<server-ip>:8080/`).
+   - Serves as the **Distribution Center** hosting direct downloads for all workstation agents (`.exe`, `.intunewin`, macOS, Linux).
+   - Ingests silent workstation reports (`POST /api/drop`) and consolidates enterprise-wide ISO 42001 compliance certificates.
+2. **Workstation Agent (`shadow-audit audit`)**:
+   - Deployed on employee laptops.
+   - Performs 100% read-only, zero-egress discovery in $< 1\text{ ms}$.
+   - Transmits encrypted metadata packets back to the central server appliance.
+
+---
+
+## 🚀 Server Quickstart (Central Appliance Console)
+
+### Run with Standalone Binary (Linux / Windows)
+```bash
+# Start the central console & agent download server on port 8080
+./dist/shadow-audit-linux-x86_64 serve --host 0.0.0.0 --port 8080
+
+# On Windows Server:
+.\dist\shadow-audit-windows-x64.exe serve --host 0.0.0.0 --port 8080
+```
+
+### Run with Python
+```bash
+python -m shadow_audit serve --host 0.0.0.0 --port 8080
+```
+
+### Production Persistent Service Installation
+- **Linux (Systemd)**: Run `sudo ./deploy/server/install-server.sh` to install `/etc/systemd/system/shadow-audit.service`.
+- **Windows Server**: Run `.\deploy\server\install-server.ps1` in an elevated PowerShell prompt to install the automated startup task.
+- See detailed documentation in [`deploy/server/README.md`](deploy/server/README.md).
+
+---
+
+## 📥 Agent Distribution & Enrollment from Server
+
+Once your server is running, administrators can download agents directly from the browser at `http://<server-ip>:8080/` (click the **"🚀 Fleet Deployment"** tab) or via curl:
+
+| Platform | Deployment Method | Server Download URL |
+| :--- | :--- | :--- |
+| **Windows** | Standalone Executable (`.exe`) | `http://<server-ip>:8080/api/deploy/windows/exe` |
+| **Windows** | Microsoft Intune Package (`.intunewin`) | `http://<server-ip>:8080/api/deploy/windows/intunewin` |
+| **macOS** | Apple Silicon Binary (`arm64`) | `http://<server-ip>:8080/api/deploy/macos/arm64` |
+| **macOS** | Intel Binary (`x86_64`) | `http://<server-ip>:8080/api/deploy/macos/x86_64` |
+| **Linux** | Standalone Executable | `http://<server-ip>:8080/api/deploy/linux/binary` |
+
+### 1-Line Workstation Quick-Enrollment
+- **macOS / Linux**:
+  ```bash
+  curl -fsSL 'http://<server-ip>:8080/api/deploy/linux/install.sh?token=<INGEST_TOKEN>' | sh
+  ```
+- **Windows (PowerShell)**:
+  ```powershell
+  irm 'http://<server-ip>:8080/api/deploy/windows/install.ps1?token=<INGEST_TOKEN>' | iex
+  ```
+
+---
+
 ## Standalone Zero-Python Quickstart
 
 ShadowAudit compiles into a standalone, single-binary executable (< 15 MB) that requires **zero Python runtime** or virtual environment:

@@ -1,0 +1,23 @@
+[Unit]
+Description=ShadowAudit Central Governance & AXIOM Appliance Server
+Documentation=https://github.com/virgee-llc/shadow-audit
+After=network.target
+
+[Service]
+Type=simple
+User=shadowaudit
+Group=shadowaudit
+WorkingDirectory=/var/lib/shadow-audit
+ExecStart=/usr/local/bin/shadow-audit serve --host 0.0.0.0 --port 8080 --drop-dir /var/lib/shadow-audit/fleet_audits
+Restart=always
+RestartSec=5
+LimitNOFILE=65535
+
+# Linux Security Hardening
+ProtectSystem=full
+ProtectHome=true
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
