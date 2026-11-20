@@ -1,0 +1,15 @@
+title = "ShadowAudit Gitleaks Configuration"
+
+[allowlist]
+description = "Allowlist for test fixtures and revoked historical keys"
+paths = [
+    '''tests/.*''',
+]
+regexes = [
+    '''gq_Qj9EjeSJq6dbg5NaZp5BbYPzJ7c2feCGULFiMRoA=''',
+]
+commits = [
+    "6d27e8c46c99541c0444e1562f4ce9860eb85110",
+    "9bd859066de0c51147461244fd627e63940f69e4",
+    "20ccf730e7999c12d592d29f16e0127f3bda576a",
+]
