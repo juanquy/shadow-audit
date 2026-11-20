@@ -140,9 +140,31 @@ jobs:
           path: release_assets
           merge-multiple: true
 
+      - name: Package Central Appliance Server Bundles (Linux & Windows)
+        run: |
+          # 1. Linux Server Appliance Bundle
+          mkdir -p server_stage_linux/shadow-audit-server-linux-x86_64
+          cp release_assets/shadow-audit-linux-x86_64 server_stage_linux/shadow-audit-server-linux-x86_64/shadow-audit-server
+          cp deploy/server/install-server.sh server_stage_linux/shadow-audit-server-linux-x86_64/
+          cp deploy/server/shadow-audit.service server_stage_linux/shadow-audit-server-linux-x86_64/
+          cp deploy/server/README.md server_stage_linux/shadow-audit-server-linux-x86_64/SERVER_GUIDE.md
+          cp -r dashboard server_stage_linux/shadow-audit-server-linux-x86_64/
+          tar -czf release_assets/shadow-audit-server-linux-x86_64.tar.gz -C server_stage_linux shadow-audit-server-linux-x86_64
+
+          # 2. Windows Server Appliance Bundle
+          mkdir -p server_stage_win/shadow-audit-server-windows-x64
+          cp release_assets/shadow-audit-windows-x64.exe server_stage_win/shadow-audit-server-windows-x64/shadow-audit-server.exe
+          cp deploy/server/install-server.ps1 server_stage_win/shadow-audit-server-windows-x64/
+          cp deploy/server/README.md server_stage_win/shadow-audit-server-windows-x64/SERVER_GUIDE.md
+          cp -r dashboard server_stage_win/shadow-audit-server-windows-x64/
+          (cd server_stage_win && zip -r ../release_assets/shadow-audit-server-windows-x64.zip shadow-audit-server-windows-x64)
+
+          rm -rf server_stage_linux server_stage_win
+
       - name: Generate SHA-256 Checksums
         run: |
           cd release_assets
+          rm -f SHA256SUMS.txt
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
 

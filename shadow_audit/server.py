@@ -34,9 +34,24 @@ DEFAULT_HOST = "0.0.0.0"
 MAX_DROP_BODY_BYTES = 2 * 1024 * 1024  # 2 MB cap on incoming JSON drops
 AUDIT_DROPS_DIR = Path("fleet_audits")
 OUTPUT_DIR = Path("audit_output")
-DASHBOARD_DIR = Path("dashboard")
-DIST_DIR = Path("dist")
-DEPLOY_DIR = Path("deploy")
+
+
+def _resolve_resource_dir(name: str) -> Path:
+    """Resolve directory from local working tree or bundled PyInstaller bundle."""
+    local_path = Path(name)
+    if local_path.exists():
+        return local_path
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        bundled = Path(meipass) / name
+        if bundled.exists():
+            return bundled
+    return local_path
+
+
+DASHBOARD_DIR = _resolve_resource_dir("dashboard")
+DIST_DIR = _resolve_resource_dir("dist")
+DEPLOY_DIR = _resolve_resource_dir("deploy")
 GITHUB_RELEASES_BASE = os.environ.get(
     "SHADOW_AUDIT_RELEASES_URL",
     "https://github.com/virgee-llc/shadow-audit/releases/latest/download",
@@ -363,7 +378,7 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
             if not intune_pkg.exists():
                 try:
                     from deploy.intune.package_intunewin import create_intunewin_package
-                    intune_src = Path("deploy/intune")
+                    intune_src = DEPLOY_DIR / "intune"
                     intune_pkg.parent.mkdir(parents=True, exist_ok=True)
                     create_intunewin_package(intune_src, "install.ps1", intune_pkg)
                 except Exception as e:
@@ -379,7 +394,7 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
                 return
             base_url = self._get_base_url()
             ingest_token = self._get_ingest_token()
-            src_file = Path("deploy/intune/install.ps1")
+            src_file = DEPLOY_DIR / "intune" / "install.ps1"
             text = src_file.read_text(encoding="utf-8") if src_file.exists() else ""
             text = text.replace("http://security-console.internal:8080", base_url)
             text = text.replace('[string]$ConsoleToken = ""', f'[string]$ConsoleToken = "{ingest_token}"')
@@ -388,7 +403,7 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
 
         # Download: Windows detection.ps1
         if path == "/api/deploy/windows/detection.ps1":
-            src_file = Path("deploy/intune/detection.ps1")
+            src_file = DEPLOY_DIR / "intune" / "detection.ps1"
             text = src_file.read_text(encoding="utf-8") if src_file.exists() else ""
             self._send_text_download(text, "detection.ps1", "text/plain; charset=utf-8")
             return
@@ -400,7 +415,7 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
                 return
             base_url = self._get_base_url()
             ingest_token = self._get_ingest_token()
-            src_file = Path("deploy/jamf/jamf_install.sh")
+            src_file = DEPLOY_DIR / "jamf" / "jamf_install.sh"
             text = src_file.read_text(encoding="utf-8") if src_file.exists() else ""
             text = text.replace("http://security-console.internal:8080", base_url)
             text = text.replace('CONSOLE_TOKEN="${5:-}"', f'CONSOLE_TOKEN="${{5:-{ingest_token}}}"')
@@ -409,7 +424,7 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
 
         # Download: Jamf LaunchDaemon plist
         if path in ("/api/deploy/jamf/plist", "/api/deploy/jamf/com.virgee.shadowaudit.plist"):
-            src_file = Path("deploy/jamf/com.virgee.shadowaudit.plist")
+            src_file = DEPLOY_DIR / "jamf" / "com.virgee.shadowaudit.plist"
             text = src_file.read_text(encoding="utf-8") if src_file.exists() else ""
             self._send_text_download(text, "com.virgee.shadowaudit.plist", "application/xml; charset=utf-8")
             return
@@ -421,7 +436,7 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
                 return
             base_url = self._get_base_url()
             ingest_token = self._get_ingest_token()
-            src_file = Path("deploy/ansible/playbook.yml")
+            src_file = DEPLOY_DIR / "ansible" / "playbook.yml"
             text = src_file.read_text(encoding="utf-8") if src_file.exists() else ""
             text = text.replace("http://security-console.internal:8080", base_url)
             text = text.replace('console_token: ""', f'console_token: "{ingest_token}"')
@@ -430,7 +445,7 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
 
         # Download: Ansible Inventory
         if path in ("/api/deploy/ansible/inventory.ini", "/deploy/inventory.ini"):
-            src_file = Path("deploy/ansible/inventory.ini")
+            src_file = DEPLOY_DIR / "ansible" / "inventory.ini"
             text = src_file.read_text(encoding="utf-8") if src_file.exists() else "[workstations]\n"
             self._send_text_download(text, "inventory.ini", "text/plain; charset=utf-8")
             return
