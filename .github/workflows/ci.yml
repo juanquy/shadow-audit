@@ -9,6 +9,7 @@ on:
 jobs:
   secret-scan:
     name: Secret Scanning (Gitleaks)
+    if: github.repository_owner == 'juanquy'
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
