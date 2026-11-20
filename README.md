@@ -92,66 +92,77 @@ ShadowAudit operates on a **Dual-Mode Single Binary Architecture**. The same lig
   └─────────────────────┘       └─────────────────────┘       └─────────────────────┘
 ```
 
-1. **Central Appliance Server (`shadow-audit serve`)**:
-   - Deployed on your internal Linux or Windows server.
-   - Hosts the interactive **Web Dashboard** (`http://<server-ip>:8080/`).
-   - Serves as the **Distribution Center** hosting direct downloads for all workstation agents (`.exe`, `.intunewin`, macOS, Linux).
-   - Ingests silent workstation reports (`POST /api/drop`) and consolidates enterprise-wide ISO 42001 compliance certificates.
-2. **Workstation Agent (`shadow-audit audit`)**:
-   - Deployed on employee laptops.
-   - Performs 100% read-only, zero-egress discovery in $< 1\text{ ms}$.
-   - Transmits encrypted metadata packets back to the central server appliance.
+> 💡 **Important for Administrators:** You only need to download the **Server Appliance Package** (`shadow-audit-server-linux-x86_64.tar.gz` or `shadow-audit-server-windows-x64.zip`). You do **not** need to manually download all individual client agent packages from GitHub. Once the server is running, it hosts the Web Console and serves all agent binaries directly to your fleet.
 
 ---
 
-## 🚀 Server Quickstart (Central Appliance Console)
+## 🚀 Administrator Guide: 3-Step Fleet Deployment
 
-### Run with Standalone Binary (Linux / Windows)
+### Step 1: Deploy the Central Server Appliance (Only Done Once)
+
+Download the Server Appliance Package from the latest [GitHub Release](https://github.com/virgee-llc/shadow-audit/releases/latest):
+
+#### On Linux Server / VM (Ubuntu, Debian, RHEL, Rocky):
 ```bash
-# Start the central console & agent download server on port 8080
-./dist/shadow-audit-linux-x86_64 serve --host 0.0.0.0 --port 8080
+# 1. Extract the server appliance package
+tar -xzf shadow-audit-server-linux-x86_64.tar.gz
+cd shadow-audit-server-linux-x86_64
 
-# On Windows Server:
-.\dist\shadow-audit-windows-x64.exe serve --host 0.0.0.0 --port 8080
+# 2. Run the automated 1-step systemd installer
+sudo ./install-server.sh
 ```
+*This creates the `shadowaudit` system user, installs the binary to `/usr/local/bin/shadow-audit`, configures `/etc/systemd/system/shadow-audit.service`, starts the web console on port `8080`, and pre-caches client agent packages.*
 
-### Run with Python
-```bash
-python -m shadow_audit serve --host 0.0.0.0 --port 8080
+#### On Windows Server:
+Extract `shadow-audit-server-windows-x64.zip` and run in an Administrator PowerShell prompt:
+```powershell
+Set-ExecutionPolicy Bypass -Scope Process -Force
+.\install-server.ps1
 ```
-
-### Production Persistent Service Installation
-- **Linux (Systemd)**: Run `sudo ./deploy/server/install-server.sh` to install `/etc/systemd/system/shadow-audit.service`.
-- **Windows Server**: Run `.\deploy\server\install-server.ps1` in an elevated PowerShell prompt to install the automated startup task.
-- See detailed documentation in [`deploy/server/README.md`](deploy/server/README.md).
+*This configures an automated Windows startup task, creates the data directories, and opens Windows Firewall port 8080.*
 
 ---
 
-## 📥 Agent Distribution & Enrollment from Server
+### Step 2: Open the Server Console in Your Browser
 
-Once your server is running, administrators can download agents directly from the browser at `http://<server-ip>:8080/` (click the **"🚀 Fleet Deployment"** tab) or via curl:
+Navigate to **`http://<server-ip>:8080/`** in any web browser and log in with your administrator token (found in `fleet_audits/.console_token` on the server).
 
-| Platform | Deployment Method | Server Download URL |
-| :--- | :--- | :--- |
-| **Windows** | Standalone Executable (`.exe`) | `http://<server-ip>:8080/api/deploy/windows/exe` |
-| **Windows** | Microsoft Intune Package (`.intunewin`) | `http://<server-ip>:8080/api/deploy/windows/intunewin` |
-| **macOS** | Apple Silicon Binary (`arm64`) | `http://<server-ip>:8080/api/deploy/macos/arm64` |
-| **macOS** | Intel Binary (`x86_64`) | `http://<server-ip>:8080/api/deploy/macos/x86_64` |
-| **Linux** | Standalone Executable | `http://<server-ip>:8080/api/deploy/linux/binary` |
+Click the **"🚀 Fleet Deployment"** tab at the top:
+- Direct download buttons for Windows (`.exe` and `.intunewin`), macOS (`arm64` and `x86_64`), and Linux.
+- Dynamically generated 1-line installation scripts pre-populated with your server's IP and write-only drop token.
 
-### 1-Line Workstation Quick-Enrollment
-- **macOS / Linux**:
-  ```bash
-  curl -fsSL 'http://<server-ip>:8080/api/deploy/linux/install.sh?token=<INGEST_TOKEN>' | sh
-  ```
-- **Windows (PowerShell)**:
+---
+
+### Step 3: Deploy Agents to Workstations (Choose Your Method)
+
+#### Method A: Small Business / Manual 1-Click Install (.exe)
+1. In the web console, click **Download Windows .exe** (`shadow-audit-windows-x64.exe`).
+2. Run it on the employee laptop to enroll:
+   ```cmd
+   shadow-audit-windows-x64.exe install-agent --console-url "http://<server-ip>:8080" --token "<INGEST_TOKEN>"
+   ```
+
+#### Method B: 1-Line Quick Command (Zero File Copying)
+Open PowerShell or Terminal on the employee laptop and execute the command copied directly from your server console:
+
+- **Windows Workstations (PowerShell)**:
   ```powershell
-  irm 'http://<server-ip>:8080/api/deploy/windows/install.ps1?token=<INGEST_TOKEN>' | iex
+  irm "http://<server-ip>:8080/api/deploy/windows/install.ps1?token=<INGEST_TOKEN>" | iex
   ```
+- **macOS / Linux Workstations (Bash)**:
+  ```bash
+  curl -fsSL "http://<server-ip>:8080/api/deploy/linux/install.sh?token=<INGEST_TOKEN>" | sh
+  ```
+*The endpoint downloads the agent binary directly from your server, executes the $< 1\text{ ms}$ read-only audit, silently transmits the report back to your server (`POST /api/drop`), and cleans up.*
+
+#### Method C: Enterprise Fleet Deployment (Microsoft Intune or Jamf Pro)
+- **Microsoft Intune**: In the server web UI, click **Download shadow-audit.intunewin**. Upload it to the Microsoft Intune Admin Center as a Win32 App, and paste the install command provided in the UI.
+- **Jamf Pro (macOS)**: In the server web UI, copy the Jamf deployment script and LaunchDaemon plist to schedule automated daily audits across all Macs.
+- **Ansible (Linux)**: Run `ansible-playbook -i inventory.ini playbook.yml -e "console_url=http://<server-ip>:8080 console_token=<INGEST_TOKEN>"` to audit all Linux servers or developer machines.
 
 ---
 
-## Standalone Zero-Python Quickstart
+## 🛠️ Direct Binary & CLI Quickstart (Local Workstation Scan)
 
 ShadowAudit compiles into a standalone, single-binary executable (< 15 MB) that requires **zero Python runtime** or virtual environment:
 

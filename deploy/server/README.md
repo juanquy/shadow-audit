@@ -4,6 +4,8 @@ ShadowAudit uses a **Dual-Mode Single Binary Architecture**. The exact same ligh
 1. **The Central Appliance Server**: Runs persistently on your internal security/infrastructure VM or server, serves the web management console, ingests audit drops from the fleet, runs AXIOM neural triage, and hosts agent download packages.
 2. **The Workstation Agent**: Runs silently on employee endpoints (via manual `.exe`, Microsoft Intune, Jamf Pro, or Ansible), performs passive read-only discovery, and transmits compliance drops back to the Central Appliance.
 
+> 💡 **Important for Administrators:** You only need to download the **Server Appliance Package** (`shadow-audit-server-linux-x86_64.tar.gz` or `shadow-audit-server-windows-x64.zip`). You do **not** need to manually download all individual client agent packages from GitHub. Once the server is running, it hosts the Web Console and serves all agent binaries directly to your fleet.
+
 ---
 
 ## 🏗️ Architecture Overview
