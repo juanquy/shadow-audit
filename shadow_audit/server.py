@@ -21,6 +21,15 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qs, urlparse
 
+from .aibom import generate_aibom
+from .auth import (
+    AdminStore,
+    compute_totp,
+    generate_backup_codes,
+    generate_totp_secret,
+    get_totp_uri,
+    verify_totp,
+)
 from .consolidator import consolidate_fleet_audits, render_fleet_compliance_markdown
 from .disposition import DEFAULT_STORE, DispositionStore
 from .licensing import load_activated_license
@@ -34,6 +43,7 @@ DEFAULT_HOST = "0.0.0.0"
 MAX_DROP_BODY_BYTES = 2 * 1024 * 1024  # 2 MB cap on incoming JSON drops
 AUDIT_DROPS_DIR = Path("fleet_audits")
 OUTPUT_DIR = Path("audit_output")
+ADMIN_STORE = AdminStore(AUDIT_DROPS_DIR / "admins.json")
 
 
 def _resolve_resource_dir(name: str) -> Path:
@@ -105,6 +115,7 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
     server_version = "ShadowAuditAppliance/2.0"
 
     def __init__(self, *args, directory=None, **kwargs):
+        self.current_user: Optional[Dict[str, Any]] = None
         # Base static directory defaults to dashboard
         super().__init__(*args, directory=str(DASHBOARD_DIR.resolve()), **kwargs)
 
@@ -157,25 +168,60 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
 
         return None
 
-    def _is_authenticated(self, allow_ingest: bool = False) -> bool:
-        """Validate token against administrator console_token (and optionally ingest_token)."""
+    def _is_authenticated(self, allow_ingest: bool = False, required_role: Optional[str] = None) -> bool:
+        """Validate token against master console_token, user sessions, or ingest token."""
         expected_admin = self._get_console_token()
-        if not expected_admin:
-            return True
-
         provided = self._extract_request_token()
         if not provided:
             return False
 
-        if hmac.compare_digest(provided, expected_admin):
+        # 1. Master Console Token (Root Service Key)
+        if expected_admin and hmac.compare_digest(provided, expected_admin):
+            self.current_user = {
+                "id": "root",
+                "email": "admin@shadowaudit.local",
+                "name": "Console Root Administrator",
+                "role": "super_admin",
+                "mfa_enabled": False,
+            }
             return True
 
+        # 2. Authenticated Administrator Session (sat_sess_*)
+        user = ADMIN_STORE.validate_session(provided)
+        if user:
+            if required_role == "super_admin" and user.get("role") != "super_admin":
+                return False
+            if required_role == "security_analyst" and user.get("role") not in ("super_admin", "security_analyst"):
+                return False
+            self.current_user = user
+            return True
+
+        # 3. Workstation Ingestion Token (for POST /api/drop only)
         if allow_ingest:
             expected_ingest = self._get_ingest_token()
             if expected_ingest and hmac.compare_digest(provided, expected_ingest):
                 return True
 
         return False
+
+    def _read_json_body(self) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+        """Read and deserialize JSON request body safely with size limits."""
+        try:
+            content_length = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            return None, "Invalid Content-Length header"
+
+        if content_length <= 0:
+            return None, "Missing request body"
+
+        if content_length > MAX_DROP_BODY_BYTES:
+            return None, f"Payload too large (max {MAX_DROP_BODY_BYTES} bytes)"
+
+        try:
+            raw = self.rfile.read(content_length)
+            return json.loads(raw.decode("utf-8")), None
+        except Exception as e:
+            return None, f"Malformed JSON: {e}"
 
     def _send_file_download(self, data: bytes, filename: str, content_type: str = "application/octet-stream") -> None:
         self.send_response(HTTPStatus.OK)
@@ -255,6 +301,44 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
                 "drops_received": len(drops),
                 "drop_directory": str(AUDIT_DROPS_DIR.resolve()),
                 "endpoints": [p.stem.replace("audit_", "") for p in drops],
+            })
+            return
+
+        # API: Current Authenticated User Session Info
+        if path == "/api/auth/me":
+            if self._is_authenticated():
+                self._send_json_response({
+                    "authenticated": True,
+                    "user": {
+                        "id": self.current_user.get("id"),
+                        "email": self.current_user.get("email"),
+                        "name": self.current_user.get("name", ""),
+                        "role": self.current_user.get("role", "super_admin"),
+                        "mfa_enabled": self.current_user.get("mfa_enabled", False),
+                    },
+                })
+            else:
+                self._send_json_response({"authenticated": False}, status=HTTPStatus.UNAUTHORIZED)
+            return
+
+        # API: Administrator Roster (Super Admin Only)
+        if path == "/api/admins":
+            if not self._is_authenticated(required_role="super_admin"):
+                self._send_json_response({"error": "Unauthorized: Super Administrator role required"}, status=HTTPStatus.FORBIDDEN)
+                return
+            self._send_json_response({
+                "admins": ADMIN_STORE.list_admins_sanitized(),
+                "pending_invites": list(ADMIN_STORE.invites.values()),
+            })
+            return
+
+        # API: Administrator Security Audit Log (Super Admin Only)
+        if path == "/api/admins/audit-log":
+            if not self._is_authenticated(required_role="super_admin"):
+                self._send_json_response({"error": "Unauthorized: Super Administrator role required"}, status=HTTPStatus.FORBIDDEN)
+                return
+            self._send_json_response({
+                "audit_log": list(reversed(ADMIN_STORE.audit_log[-100:])),
             })
             return
 
@@ -637,6 +721,202 @@ fi
             })
             return
 
+        # 3. Authentication: POST /api/auth/login (Step 1: Email + Password)
+        if path == "/api/auth/login":
+            data, err = self._read_json_body()
+            if err:
+                self._send_json_response({"error": err}, status=HTTPStatus.BAD_REQUEST)
+                return
+            email = str(data.get("email", "")).strip()
+            password = str(data.get("password", ""))
+            admin, auth_err = ADMIN_STORE.authenticate_credentials(email, password)
+            if auth_err:
+                self._send_json_response({"error": auth_err}, status=HTTPStatus.UNAUTHORIZED)
+                return
+            if admin.get("mfa_enabled"):
+                temp_token = ADMIN_STORE.create_temp_mfa_token(admin["id"])
+                self._send_json_response({
+                    "mfa_required": True,
+                    "temp_token": temp_token,
+                    "message": "Enter 6-digit authenticator code or emergency backup code.",
+                })
+                return
+            session_token = ADMIN_STORE.create_session(admin)
+            self._send_json_response({
+                "session_token": session_token,
+                "user": {
+                    "id": admin["id"],
+                    "email": admin["email"],
+                    "name": admin.get("name", ""),
+                    "role": admin.get("role", "super_admin"),
+                    "mfa_enabled": False,
+                },
+            })
+            return
+
+        # 4. Authentication: POST /api/auth/mfa/verify (Step 2: TOTP / Backup Code)
+        if path == "/api/auth/mfa/verify":
+            data, err = self._read_json_body()
+            if err:
+                self._send_json_response({"error": err}, status=HTTPStatus.BAD_REQUEST)
+                return
+            temp_token = str(data.get("temp_token", "")).strip()
+            code = str(data.get("code", "")).strip()
+            admin, mfa_err = ADMIN_STORE.verify_mfa_token_and_code(temp_token, code)
+            if mfa_err:
+                self._send_json_response({"error": mfa_err}, status=HTTPStatus.UNAUTHORIZED)
+                return
+            session_token = ADMIN_STORE.create_session(admin)
+            self._send_json_response({
+                "session_token": session_token,
+                "user": {
+                    "id": admin["id"],
+                    "email": admin["email"],
+                    "name": admin.get("name", ""),
+                    "role": admin.get("role", "super_admin"),
+                    "mfa_enabled": True,
+                },
+            })
+            return
+
+        # 5. Authentication: POST /api/auth/mfa/setup (Generate Secret & Backup Codes)
+        if path == "/api/auth/mfa/setup":
+            if not self._is_authenticated():
+                self._send_json_response({"error": "Unauthorized: Login required"}, status=HTTPStatus.UNAUTHORIZED)
+                return
+            secret = generate_totp_secret()
+            email = self.current_user.get("email", "admin@shadowaudit.local")
+            uri = get_totp_uri(secret, email)
+            plain_codes, hash_codes = generate_backup_codes(8)
+            self._send_json_response({
+                "secret": secret,
+                "uri": uri,
+                "backup_codes": plain_codes,
+                "backup_hashes": hash_codes,
+            })
+            return
+
+        # 6. Authentication: POST /api/auth/mfa/confirm (Verify First Code & Activate)
+        if path == "/api/auth/mfa/confirm":
+            if not self._is_authenticated():
+                self._send_json_response({"error": "Unauthorized: Login required"}, status=HTTPStatus.UNAUTHORIZED)
+                return
+            data, err = self._read_json_body()
+            if err:
+                self._send_json_response({"error": err}, status=HTTPStatus.BAD_REQUEST)
+                return
+            secret = str(data.get("secret", "")).strip()
+            code = str(data.get("code", "")).strip()
+            backup_hashes = data.get("backup_hashes") or []
+            if not verify_totp(secret, code):
+                self._send_json_response({"error": "Invalid 6-digit verification code. Please check your authenticator app."}, status=HTTPStatus.BAD_REQUEST)
+                return
+            admin = ADMIN_STORE.get_by_id(self.current_user["id"])
+            if not admin:
+                admin = ADMIN_STORE.get_by_email(self.current_user["email"])
+            if admin:
+                admin["mfa_enabled"] = True
+                admin["mfa_secret"] = secret
+                admin["mfa_backup_codes"] = backup_hashes
+                ADMIN_STORE.log_event("MFA_ACTIVATED", self.current_user["email"], "", "TOTP MFA activated")
+                ADMIN_STORE.save()
+            self._send_json_response({"status": "MFA_ENABLED", "message": "Multi-Factor Authentication enabled successfully."})
+            return
+
+        # 7. Authentication: POST /api/auth/logout
+        if path == "/api/auth/logout":
+            token = self._extract_request_token()
+            if token:
+                ADMIN_STORE.terminate_session(token)
+            self._send_json_response({"status": "LOGGED_OUT"})
+            return
+
+        # 8. Administrator Management: POST /api/admins/invite (Super Admin Only)
+        if path == "/api/admins/invite":
+            if not self._is_authenticated(required_role="super_admin"):
+                self._send_json_response({"error": "Unauthorized: Super Admin role required"}, status=HTTPStatus.FORBIDDEN)
+                return
+            data, err = self._read_json_body()
+            if err:
+                self._send_json_response({"error": err}, status=HTTPStatus.BAD_REQUEST)
+                return
+            email = str(data.get("email", "")).strip()
+            role = str(data.get("role", "security_analyst")).strip()
+            try:
+                invite = ADMIN_STORE.invite_admin(email, role, actor_email=self.current_user["email"])
+                self._send_json_response({"status": "INVITED", "invite": invite}, status=HTTPStatus.CREATED)
+            except Exception as e:
+                self._send_json_response({"error": str(e)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        # 9. Administrator Management: POST /api/admins/accept-invite (Public with code)
+        if path == "/api/admins/accept-invite":
+            data, err = self._read_json_body()
+            if err:
+                self._send_json_response({"error": err}, status=HTTPStatus.BAD_REQUEST)
+                return
+            code = str(data.get("code", "")).strip()
+            password = str(data.get("password", ""))
+            name = str(data.get("name", "")).strip()
+            try:
+                new_adm = ADMIN_STORE.accept_invite(code, password, name)
+                self._send_json_response({"status": "REGISTERED", "email": new_adm["email"]})
+            except Exception as e:
+                self._send_json_response({"error": str(e)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        # 10. Administrator Management: POST /api/admins/revoke (Super Admin Only)
+        if path == "/api/admins/revoke":
+            if not self._is_authenticated(required_role="super_admin"):
+                self._send_json_response({"error": "Unauthorized: Super Admin role required"}, status=HTTPStatus.FORBIDDEN)
+                return
+            data, err = self._read_json_body()
+            if err:
+                self._send_json_response({"error": err}, status=HTTPStatus.BAD_REQUEST)
+                return
+            admin_id = str(data.get("admin_id", "")).strip()
+            try:
+                ADMIN_STORE.revoke_admin(admin_id, actor_email=self.current_user["email"])
+                self._send_json_response({"status": "REVOKED"})
+            except Exception as e:
+                self._send_json_response({"error": str(e)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        # 11. Administrator Management: POST /api/admins/reset-password (Super Admin Only)
+        if path == "/api/admins/reset-password":
+            if not self._is_authenticated(required_role="super_admin"):
+                self._send_json_response({"error": "Unauthorized: Super Admin role required"}, status=HTTPStatus.FORBIDDEN)
+                return
+            data, err = self._read_json_body()
+            if err:
+                self._send_json_response({"error": err}, status=HTTPStatus.BAD_REQUEST)
+                return
+            admin_id = str(data.get("admin_id", "")).strip()
+            new_pwd = str(data.get("new_password", "")).strip()
+            try:
+                ADMIN_STORE.reset_password(admin_id, new_pwd, actor_email=self.current_user["email"])
+                self._send_json_response({"status": "PASSWORD_RESET"})
+            except Exception as e:
+                self._send_json_response({"error": str(e)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        # 12. Administrator Management: POST /api/admins/reset-mfa (Super Admin Only)
+        if path == "/api/admins/reset-mfa":
+            if not self._is_authenticated(required_role="super_admin"):
+                self._send_json_response({"error": "Unauthorized: Super Admin role required"}, status=HTTPStatus.FORBIDDEN)
+                return
+            data, err = self._read_json_body()
+            if err:
+                self._send_json_response({"error": err}, status=HTTPStatus.BAD_REQUEST)
+                return
+            admin_id = str(data.get("admin_id", "")).strip()
+            try:
+                ADMIN_STORE.reset_mfa(admin_id, actor_email=self.current_user["email"])
+                self._send_json_response({"status": "MFA_RESET"})
+            except Exception as e:
+                self._send_json_response({"error": str(e)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
         self._send_json_response({"error": "Endpoint not found"}, status=HTTPStatus.NOT_FOUND)
 
 
@@ -647,15 +927,18 @@ def run_server(
     token: Optional[str] = None,
 ) -> None:
     """Starts the ShadowAudit central management server."""
-    global AUDIT_DROPS_DIR
+    global AUDIT_DROPS_DIR, ADMIN_STORE
     if drop_dir:
         AUDIT_DROPS_DIR = Path(drop_dir)
     AUDIT_DROPS_DIR.mkdir(parents=True, exist_ok=True)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     DASHBOARD_DIR.mkdir(parents=True, exist_ok=True)
 
+    ADMIN_STORE = AdminStore(AUDIT_DROPS_DIR / "admins.json")
     console_token = get_or_create_console_token(token)
     ingest_token = derive_ingest_token(console_token)
+    init_email, init_pwd = ADMIN_STORE.bootstrap_default_admin_if_empty(console_token)
+
     server_address = (host, port)
     httpd = ThreadingHTTPServer(server_address, ShadowAuditServerHandler)
     httpd.console_token = console_token
@@ -666,8 +949,12 @@ def run_server(
     print(f"  • Console Web UI:      http://{host}:{port}/")
     print(f"  • Workstation Drop:    POST http://{host}:{port}/api/drop")
     print(f"  • Ingest Directory:    {AUDIT_DROPS_DIR.resolve()}")
-    print(f"  • Admin Token:         {console_token}")
+    if init_email and init_pwd:
+        print(f"  • Initial Super Admin: {init_email}")
+        print(f"  • Initial Password:    {init_pwd}")
+    print(f"  • Master Service Key:  {console_token}")
     print(f"  • Agent Drop Token:    {ingest_token}")
+    print("  • Access Security:     Multi-Admin / Passwords / MFA Active")
     print("  • Air-Gapped Mode:     100% Offline (Zero Data Egress)")
     print("==================================================================")
     print("Press Ctrl+C to stop server.\n")
