@@ -126,18 +126,50 @@ Sysadmins can run these 1-line commands directly on test endpoints:
 
 ---
 
-## 🔐 Authentication & Tokens
+## 🔐 Authentication, Multi-Admin Management & MFA
 
-When the server starts for the first time, it automatically generates two cryptographically secure tokens in `fleet_audits/.console_token`:
+ShadowAudit provides enterprise-grade access control and identity governance out of the box with zero external identity provider dependencies.
 
-1. **Console Administrator Token (`sat_live_...`)**:
-   - Used by Security Administrators to view full fleet analytics, trigger on-demand consolidation, manage licenses, and access compliance certificates.
-2. **Agent Ingest Token (`sat_drop_...`)**:
-   - A dedicated write-only token derived via SHA-256 from the admin token.
-   - Distributed to workstation agents (Intune, Jamf, Ansible, or manual `.exe`).
-   - Only permits posting audit results to `POST /api/drop`; it cannot view or modify server data.
+### 1. Initial Super Administrator Account
+When the server starts up for the first time, it automatically bootstraps an initial Super Administrator account:
+* **Default Email:** `admin@shadowaudit.local` (or configured via `SHADOW_AUDIT_INITIAL_ADMIN_EMAIL`)
+* **Default Password:** A random secure password (e.g., `Admin_2129747e02e6!`) generated and printed directly to the terminal banner on first boot (or configured via `SHADOW_AUDIT_INITIAL_ADMIN_PASSWORD`).
 
-To retrieve your tokens on the server:
+```bash
+# Optional: Pre-set credentials before launching the server
+export SHADOW_AUDIT_INITIAL_ADMIN_EMAIL="ciso@yourcompany.com"
+export SHADOW_AUDIT_INITIAL_ADMIN_PASSWORD="MyCustomSuperSecurePassword123!"
+
+shadow-audit serve --port 8080
+```
+
+### 2. Multi-Factor Authentication (RFC 6238 TOTP)
+Administrators can enable two-factor authentication from the console header (**"🔐 Enable MFA"**):
+* Compatible with **Google Authenticator**, **Microsoft Authenticator**, **Apple Passwords**, **1Password**, and **Authy**.
+* Generates a standard Base32 secret key with copyable URI.
+* Issues **8 one-time emergency backup recovery codes** for account recovery if an authenticator device is lost.
+* All passwords use salted **PBKDF2-HMAC-SHA256 with 100,000 iterations**.
+
+### 3. Administrator Management Console (Web UI)
+Super Administrators have access to the dedicated **"👥 Administrator Security & MFA"** tab:
+* **Invite Administrators via Email:** Generate secure 48-hour onboarding invite links with assigned roles:
+  * `Super Administrator`: Full system access, administrator management, license activation, and policy configuration.
+  * `Security Analyst`: Operational access to AXIOM neural triage, finding dispositions, and audit views.
+  * `Compliance Auditor`: Read-only access to ISO 42001 & NIST AI RMF compliance certificates and AI-BOMs.
+* **1-Click Password Reset:** Immediately resets an administrator's credentials and terminates all their active sessions.
+* **1-Click MFA Reset:** Clears TOTP configuration if an administrator loses their phone so they can re-enroll.
+* **1-Click Revocation:** Instantly revokes an administrator's account and invalidates all session tokens.
+* **Tamper-Evident Security Audit Log:** Immutable chronological audit trail recording all logins, invitations, privilege changes, and security resets.
+
+### 4. Credential & Token Architecture
+
+| Credential Type | Format | Scope & Capabilities |
+| :--- | :--- | :--- |
+| **Admin Session Token** | `sat_sess_*` | Issued upon successful password + MFA verification. 8-hour sliding expiration. |
+| **Master Service Key** | `sat_live_*` | Root break-glass API token stored in `fleet_audits/.console_token`. Used for CI/CD, automation, and headless admin CLI operations. |
+| **Agent Drop Token** | `sat_drop_*` | **Write-only** token derived via SHA-256 from the master key. Embedded in workstation deployment scripts. **Can only `POST /api/drop`**; cannot view reports or access console data. |
+
+To inspect your server tokens on the host:
 ```bash
 # Linux
 cat /var/lib/shadow-audit/fleet_audits/.console_token

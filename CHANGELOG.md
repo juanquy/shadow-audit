@@ -6,6 +6,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Enterprise Administrator Authentication & Multi-Factor Access (RFC 6238 TOTP)**:
+  - Multi-administrator account system (`shadow_audit/auth.py`) with salted PBKDF2-HMAC-SHA256 password hashing (100,000 rounds, zero third-party C-dependencies).
+  - Native standard library RFC 6238 Time-based One-Time Password (TOTP) engine compatible with Google Authenticator, Microsoft Authenticator, 1Password, and Authy.
+  - 8 one-time emergency backup recovery codes per administrator.
+  - Automatic initial Super Administrator bootstrapping (`admin@shadowaudit.local` with cryptographically random password printed on first startup banner, or configurable via `SHADOW_AUDIT_INITIAL_ADMIN_EMAIL`/`SHADOW_AUDIT_INITIAL_ADMIN_PASSWORD`).
+  - Web UI **"👥 Administrator Security & MFA"** tab (`dashboard/index.html`) supporting:
+    - Administrator invitation via email with 48-hour onboarding links and role assignment (`Super Administrator`, `Security Analyst`, `Compliance Auditor`).
+    - 1-click **Password Reset** and **MFA Reset** (clears lost authenticator devices).
+    - 1-click **Account Revocation** with immediate session termination.
+    - Tamper-evident **Security Audit Log** tracking all administrative logins, invitations, and privilege modifications.
+  - Ephemeral user session tokens (`sat_sess_*`) with sliding 8-hour expiration.
+  - Backward compatibility with Master Service Key (`sat_live_*`) for automated headless CI/CD operations.
+
 ### Security
 - **Rotated the Ed25519 license signing keypair.** The previous private key was committed to
   source control and embedded in the Worker as a fallback, allowing anyone to mint valid licenses.

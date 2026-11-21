@@ -66,6 +66,25 @@ Designed around **four inviolable architectural invariants**:
 
 ---
 
+### 👥 Enterprise Access Control, Passwords & MFA
+- **Multi-Administrator Identity & RBAC**:
+  - Provision and manage administrator accounts with Role-Based Access Control (`Super Administrator`, `Security Analyst`, `Compliance Auditor`).
+  - Passwords hashed using salted **PBKDF2-HMAC-SHA256 with 100,000 iterations** (100% native standard library; zero external runtime or C-dependencies).
+- **Standard Multi-Factor Authentication (RFC 6238 TOTP)**:
+  - Supports **Google Authenticator**, **Microsoft Authenticator**, **Apple Passwords**, **1Password**, and **Authy**.
+  - Provides scannable Base32 secret setup and **8 one-time emergency backup recovery codes**.
+- **Administrator Management Portal**:
+  - Super Admin console to **invite new administrators via email** with secure 48-hour onboarding links.
+  - 1-click **Password Reset** and **MFA Reset** (clears lost authenticator devices).
+  - 1-click **Account Revocation** that instantly terminates all active sessions.
+  - **Tamper-evident Security Audit Log** recording all administrative actions.
+- **Asymmetric Credential Separation**:
+  - Ephemeral user session tokens (`sat_sess_*`).
+  - Master Service Key (`sat_live_*`) for headless automation and CI/CD.
+  - Separate **write-only agent drop token** (`sat_drop_*`) distributed to workstations—workstation agents can never view reports or access management settings.
+
+---
+
 ## 🏛️ System Architecture: Server / Agent Model
 
 ShadowAudit operates on a **Dual-Mode Single Binary Architecture**. The same lightweight binary (`< 15 MB`, zero external dependencies) or Python package can run in **Server Mode** or **Agent Mode**:
@@ -125,11 +144,11 @@ Set-ExecutionPolicy Bypass -Scope Process -Force
 
 ### Step 2: Open the Server Console in Your Browser
 
-Navigate to **`http://<server-ip>:8080/`** in any web browser and log in with your administrator token (found in `fleet_audits/.console_token` on the server).
-
-Click the **"🚀 Fleet Deployment"** tab at the top:
-- Direct download buttons for Windows (`.exe` and `.intunewin`), macOS (`arm64` and `x86_64`), and Linux.
-- Dynamically generated 1-line installation scripts pre-populated with your server's IP and write-only drop token.
+Navigate to **`http://<server-ip>:8080/`** in any web browser:
+1. **Sign In**: Log in using the initial Super Admin account (`admin@shadowaudit.local` and initial password printed in the terminal startup banner, or pre-configured via `SHADOW_AUDIT_INITIAL_ADMIN_EMAIL`/`SHADOW_AUDIT_INITIAL_ADMIN_PASSWORD`). You can also authenticate using the Master Service Key found in `fleet_audits/.console_token`.
+2. **Enable MFA**: Click **"🔐 Enable MFA"** in the top header to pair your authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Authy) and save your 8 backup recovery codes.
+3. **Manage Admins**: Go to the **"👥 Administrator Security & MFA"** tab to invite colleagues, assign roles (`Super Administrator`, `Security Analyst`, `Compliance Auditor`), or manage credentials.
+4. **Deploy Fleet**: Click the **"🚀 Fleet Deployment"** tab to view direct agent download packages and copy 1-line enrollment commands pre-populated with your server's IP and write-only drop token.
 
 ---
 
