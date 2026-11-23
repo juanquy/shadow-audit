@@ -4,6 +4,7 @@
 // ==============================================================================
 
 // Whitelisted ShadowAudit Stripe Price IDs -> Seat & Tier Matrix
+// Optional `days` overrides auto-detected billing interval (month=35d, year=370d).
 const SHADOW_AUDIT_PRICES = {
   "price_1UVchN2aItc9d3fF11u52LWV": { tier: "startup", seats: 25 },
   "price_1UVcia2aItc9d3fFVTV1g7F9": { tier: "growth", seats: 100 },
@@ -1183,9 +1184,22 @@ export default {
         return new Response(JSON.stringify({ error: "Invalid JSON" }), { status: 400 });
       }
 
-      // Handle checkout.session.completed or invoice.payment_succeeded
-      if (event.type === "checkout.session.completed" || event.type === "invoice.payment_succeeded") {
+      // Handle checkout.session.completed, async_payment_succeeded, or invoice.payment_succeeded
+      if (
+        event.type === "checkout.session.completed" ||
+        event.type === "checkout.session.async_payment_succeeded" ||
+        event.type === "invoice.payment_succeeded"
+      ) {
         const obj = event.data.object;
+
+        // Defer async/unpaid checkout sessions until payment settles
+        if (event.type === "checkout.session.completed" && obj.payment_status === "unpaid") {
+          return new Response(
+            JSON.stringify({ status: "pending_payment", session_id: obj.id }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        }
+
         const customerEmail = obj.customer_details?.email || obj.customer_email || "customer@example.com";
         const companyName =
           obj.custom_fields?.find((f) => f.key === "company")?.text?.value ||
@@ -1194,24 +1208,36 @@ export default {
           customerEmail.split("@")[1] ||
           "Enterprise Customer";
 
-        // Query session or invoice line items to identify the purchased price_id
+        // Query session or invoice line items to identify price_id & billing interval
         let priceId = obj.metadata?.price_id || null;
-        if (!priceId && obj.line_items && obj.line_items.data?.length > 0) {
-          priceId = obj.line_items.data[0].price?.id;
+        let recurringInterval = null;
+        if (obj.line_items && obj.line_items.data?.length > 0) {
+          const item0 = obj.line_items.data[0];
+          priceId = priceId || item0.price?.id;
+          recurringInterval = item0.price?.recurring?.interval || null;
         }
-        if (!priceId && obj.lines && obj.lines.data?.length > 0) {
-          priceId = obj.lines.data[0].price?.id || obj.lines.data[0].plan?.id;
+        if (obj.lines && obj.lines.data?.length > 0) {
+          const line0 = obj.lines.data[0];
+          priceId = priceId || line0.price?.id || line0.plan?.id;
+          recurringInterval = recurringInterval || line0.price?.recurring?.interval || line0.plan?.interval || null;
         }
 
         // If line_items was not expanded on a checkout session, retrieve from Stripe API
-        if (!priceId && event.type === "checkout.session.completed" && env.STRIPE_SECRET_KEY && obj.id) {
+        if (
+          (!priceId || !recurringInterval) &&
+          (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") &&
+          env.STRIPE_SECRET_KEY &&
+          obj.id
+        ) {
           try {
             const resp = await fetch(`https://api.stripe.com/v1/checkout/sessions/${obj.id}/line_items`, {
               headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}` },
             });
             if (resp.ok) {
               const items = await resp.json();
-              priceId = items.data?.[0]?.price?.id;
+              const item0 = items.data?.[0];
+              priceId = priceId || item0?.price?.id;
+              recurringInterval = recurringInterval || item0?.price?.recurring?.interval || null;
             }
           } catch (e) {
             console.error("Failed to fetch session line items:", e);
@@ -1232,9 +1258,48 @@ export default {
           );
         }
 
-        // Calculate expiration date (35 days from now for 30-day renewal buffer)
+        // Deduplicate initial checkout.session.completed + invoice.payment_succeeded pairs & retries
+        const invoiceId =
+          event.type === "invoice.payment_succeeded"
+            ? obj.id
+            : typeof obj.invoice === "string"
+              ? obj.invoice
+              : obj.invoice?.id || null;
+        const dedupKey = invoiceId ? `dedup:invoice:${invoiceId}` : `dedup:session:${obj.id}`;
+
+        if (env.LICENSES_KV) {
+          const existingDedup = await env.LICENSES_KV.get(dedupKey);
+          if (existingDedup) {
+            return new Response(
+              JSON.stringify({
+                status: "deduplicated",
+                dedup_key: dedupKey,
+                event_type: event.type,
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } }
+            );
+          }
+          // Record idempotency marker (kept 90 days) before issuing/emailing
+          await env.LICENSES_KV.put(
+            dedupKey,
+            JSON.stringify({
+              event_id: event.id || obj.id,
+              event_type: event.type,
+              issued_at: new Date().toISOString(),
+            }),
+            { expirationTtl: 90 * 86400 }
+          );
+        }
+
+        // Calculate expiration date dynamically from explicit override or Stripe billing interval
+        let validityDays = tierInfo.days || 35;
+        if (!tierInfo.days && recurringInterval === "year") {
+          validityDays = 370; // 365 days + 5-day renewal buffer
+        } else if (!tierInfo.days && recurringInterval === "month") {
+          validityDays = 35; // 30 days + 5-day renewal buffer
+        }
         const expiryDate = new Date();
-        expiryDate.setDate(expiryDate.getDate() + 35);
+        expiryDate.setDate(expiryDate.getDate() + validityDays);
         const expiresAtIso = expiryDate.toISOString();
 
         // Generate Ed25519 SA2 License Key
@@ -1246,7 +1311,7 @@ export default {
           env.VENDOR_ED25519_PRIVKEY
         );
 
-        console.log(`[LICENSE ISSUED] Org: ${companyName} | Tier: ${tierInfo.tier} | Event: ${obj.id}`);
+        console.log(`[LICENSE ISSUED] Org: ${companyName} | Tier: ${tierInfo.tier} | Days: ${validityDays} | Event: ${obj.id}`);
 
         // Store in Cloudflare KV if bound
         if (env.LICENSES_KV) {
@@ -1258,6 +1323,7 @@ export default {
               source: "stripe",
               tier: tierInfo.tier,
               seats: tierInfo.seats,
+              days: validityDays,
               expires_at: expiresAtIso,
               license_key: licenseKey,
               created_at: new Date().toISOString(),
