@@ -51,30 +51,104 @@ class ExtensionAndEnvMonitor:
         self.approved_extensions = [e.lower() for e in (approved_extensions or [])]
 
     def _get_extension_dirs(self) -> List[tuple[str, Path]]:
-        """Return candidate extension directories for Chrome, Edge, Brave across platforms."""
+        """Return candidate Chromium-family extension directories across ALL browser profiles (Default, Profile 1, ...)."""
         home = Path.home()
-        candidates = []
-
-        # Linux
-        candidates.append(("Google Chrome", home / ".config" / "google-chrome" / "Default" / "Extensions"))
-        candidates.append(("Chromium", home / ".config" / "chromium" / "Default" / "Extensions"))
-        candidates.append(("Brave", home / ".config" / "BraveSoftware" / "Brave-Browser" / "Default" / "Extensions"))
-        candidates.append(("Microsoft Edge", home / ".config" / "microsoft-edge" / "Default" / "Extensions"))
-
-        # macOS
-        candidates.append(("Google Chrome", home / "Library" / "Application Support" / "Google" / "Chrome" / "Default" / "Extensions"))
-        candidates.append(("Brave", home / "Library" / "Application Support" / "BraveSoftware" / "Brave-Browser" / "Default" / "Extensions"))
-        candidates.append(("Microsoft Edge", home / "Library" / "Application Support" / "Microsoft Edge" / "Default" / "Extensions"))
+        browser_roots: List[tuple[str, Path]] = [
+            # Linux
+            ("Google Chrome", home / ".config" / "google-chrome"),
+            ("Chromium", home / ".config" / "chromium"),
+            ("Brave", home / ".config" / "BraveSoftware" / "Brave-Browser"),
+            ("Microsoft Edge", home / ".config" / "microsoft-edge"),
+            # macOS
+            ("Google Chrome", home / "Library" / "Application Support" / "Google" / "Chrome"),
+            ("Brave", home / "Library" / "Application Support" / "BraveSoftware" / "Brave-Browser"),
+            ("Microsoft Edge", home / "Library" / "Application Support" / "Microsoft Edge"),
+        ]
 
         # Windows
         localappdata = os.environ.get("LOCALAPPDATA")
         if localappdata:
             lap = Path(localappdata)
-            candidates.append(("Google Chrome", lap / "Google" / "Chrome" / "User Data" / "Default" / "Extensions"))
-            candidates.append(("Microsoft Edge", lap / "Microsoft" / "Edge" / "User Data" / "Default" / "Extensions"))
-            candidates.append(("Brave", lap / "BraveSoftware" / "Brave-Browser" / "User Data" / "Default" / "Extensions"))
+            browser_roots.append(("Google Chrome", lap / "Google" / "Chrome" / "User Data"))
+            browser_roots.append(("Microsoft Edge", lap / "Microsoft" / "Edge" / "User Data"))
+            browser_roots.append(("Brave", lap / "BraveSoftware" / "Brave-Browser" / "User Data"))
 
-        return [(b, p) for b, p in candidates if p.exists() and p.is_dir()]
+        results: List[tuple[str, Path]] = []
+        seen: set[Path] = set()
+        for browser, root in browser_roots:
+            if not (root.exists() and root.is_dir()):
+                continue
+            try:
+                for profile_dir in sorted(root.iterdir()):
+                    if not profile_dir.is_dir():
+                        continue
+                    if profile_dir.name == "Default" or profile_dir.name.startswith("Profile "):
+                        ext_dir = profile_dir / "Extensions"
+                        if ext_dir.exists() and ext_dir.is_dir() and ext_dir not in seen:
+                            seen.add(ext_dir)
+                            label = f"{browser} ({profile_dir.name})" if profile_dir.name != "Default" else browser
+                            results.append((label, ext_dir))
+            except OSError:
+                continue
+
+        return results
+
+    def _get_firefox_extension_files(self) -> List[Path]:
+        """Return Firefox extensions.json files across all user profiles (Linux, macOS, Windows)."""
+        home = Path.home()
+        roots = [
+            home / ".mozilla" / "firefox",
+            home / "Library" / "Application Support" / "Firefox" / "Profiles",
+        ]
+        appdata = os.environ.get("APPDATA")
+        if appdata:
+            roots.append(Path(appdata) / "Mozilla" / "Firefox" / "Profiles")
+
+        files: List[Path] = []
+        for root in roots:
+            if not (root.exists() and root.is_dir()):
+                continue
+            try:
+                for prof in sorted(root.iterdir()):
+                    ext_json = prof / "extensions.json"
+                    if ext_json.exists() and ext_json.is_file():
+                        files.append(ext_json)
+            except OSError:
+                continue
+        return files
+
+    def _scan_firefox_extensions(self, files: Optional[List[Path]] = None) -> List[BrowserExtension]:
+        """Inspect Firefox extensions.json manifests for Shadow AI add-ons."""
+        ai_keywords = ("chatgpt", "openai", "claude", "copilot", "llm assistant", "perplexity", "monica", "harpa", "merlin")
+        found: List[BrowserExtension] = []
+        for ext_file in (files if files is not None else self._get_firefox_extension_files()):
+            try:
+                data = json.loads(ext_file.read_text(encoding="utf-8"))
+                addons = data.get("addons", []) if isinstance(data, dict) else []
+                for addon in addons:
+                    if not isinstance(addon, dict) or addon.get("type") != "extension":
+                        continue
+                    if addon.get("active") is False:
+                        continue
+                    addon_id = str(addon.get("id", "")).lower()
+                    loc = addon.get("defaultLocale") or {}
+                    name = str(loc.get("name") or addon.get("name") or addon_id)
+                    desc = str(loc.get("description") or addon.get("description") or "")
+                    text = f"{name} {desc} {addon_id}".lower()
+                    if any(w in text for w in ai_keywords):
+                        found.append(
+                            BrowserExtension(
+                                browser="Firefox",
+                                extension_id=addon_id,
+                                name=name,
+                                version=str(addon.get("version", "unknown")),
+                                path=str(ext_file),
+                                is_known_ai=True,
+                            )
+                        )
+            except Exception:
+                continue
+        return found
 
     def scan_extensions(self) -> List[BrowserExtension]:
         """Scan disk for browser extension manifests matching AI tools."""
@@ -124,6 +198,7 @@ class ExtensionAndEnvMonitor:
             except Exception:
                 continue
 
+        found.extend(self._scan_firefox_extensions())
         return found
 
     def scan_env_secrets(self) -> List[Dict[str, Any]]:

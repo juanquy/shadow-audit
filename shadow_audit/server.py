@@ -31,8 +31,9 @@ from .auth import (
     verify_totp,
 )
 from .consolidator import consolidate_fleet_audits
-from .disposition import DEFAULT_STORE, DispositionStore
+from .disposition import DEFAULT_STORE, VERDICTS, Disposition, DispositionStore, finding_fingerprint
 from .licensing import load_activated_license
+from .storage import ApplianceDB
 from .triage.consolidator import consolidate_fleet_triage
 from .triage.gate import evaluate_fleet_readiness
 
@@ -45,6 +46,7 @@ AUDIT_DROPS_DIR = Path("fleet_audits")
 STATE_DIR = DEFAULT_STATE_DIR
 OUTPUT_DIR = Path("audit_output")
 ADMIN_STORE = AdminStore(STATE_DIR / "admins.json")
+APPLIANCE_DB = ApplianceDB(STATE_DIR / "shadow_audit.db")
 
 _NON_AUDIT_JSON_FILES = frozenset({"admins.json", "dispositions.json", "config.json"})
 
@@ -397,6 +399,38 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
             self._send_json_response(report.to_dict())
             return
 
+        # API: Fleet Host Timeline & SQLite History (Protected)
+        if path == "/api/hosts/history":
+            if not self._is_authenticated():
+                self._send_json_response({"error": "Unauthorized: Authentication required"}, status=HTTPStatus.UNAUTHORIZED)
+                return
+            qs = parse_qs(parsed_url.query)
+            target_host = qs.get("host", [None])[0]
+            try:
+                limit = int(qs.get("limit", ["100"])[0])
+            except ValueError:
+                limit = 100
+            self._send_json_response({
+                "db": APPLIANCE_DB.get_stats(),
+                "hosts": APPLIANCE_DB.list_latest_hosts(),
+                "history": APPLIANCE_DB.get_host_history(host=target_host, limit=limit),
+                "consolidations": APPLIANCE_DB.list_consolidations(limit=25),
+            })
+            return
+
+        # API: Analyst Dispositions (Protected)
+        if path == "/api/dispositions":
+            if not self._is_authenticated():
+                self._send_json_response({"error": "Unauthorized: Authentication required"}, status=HTTPStatus.UNAUTHORIZED)
+                return
+            store = DispositionStore(DEFAULT_STORE)
+            latest_map = store.latest()
+            self._send_json_response({
+                "stats": store.stats(),
+                "latest": {fp: json.loads(d.to_json()) for fp, d in latest_map.items()},
+            })
+            return
+
         # API: Fleet Compliance Certificate (Protected)
         if path == "/api/certificate":
             if not self._is_authenticated():
@@ -673,6 +707,10 @@ fi
                 self._send_json_response({"error": "Invalid host identifier"}, status=HTTPStatus.BAD_REQUEST)
                 return
             drop_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            try:
+                APPLIANCE_DB.record_drop(safe_host, data)
+            except Exception as db_exc:
+                logger.warning("SQLite drop recording failed (flat file saved): %s", db_exc)
 
             findings = data.get("findings") or []
             self._send_json_response({
@@ -721,10 +759,21 @@ fi
             cert_json = OUTPUT_DIR / "fleet_compliance_certificate.json"
             cert_json.write_text(json.dumps(fleet_data, indent=2), encoding="utf-8")
             (DASHBOARD_DIR / "audit_results.json").write_text(json.dumps(fleet_data, indent=2), encoding="utf-8")
-            
+            (DASHBOARD_DIR / "ai_bom.json").write_text(json.dumps(fleet_data["aibom"], indent=2), encoding="utf-8")
+
             queue_json = OUTPUT_DIR / "analyst_queue.json"
             if queue_json.exists():
                 (DASHBOARD_DIR / "analyst_queue.json").write_text(queue_json.read_text(encoding="utf-8"), encoding="utf-8")
+
+            try:
+                APPLIANCE_DB.record_consolidation(
+                    hosts_count=fleet_data["fleet_attestation"]["hosts_count"],
+                    total_findings=fleet_data["summary"]["total_findings"],
+                    compliance_status=fleet_data["fleet_attestation"]["status"],
+                    sha256_fleet_seal=fleet_data["fleet_attestation"]["sha256_fleet_seal"],
+                )
+            except Exception as db_exc:
+                logger.warning("SQLite consolidation recording failed: %s", db_exc)
 
             self._send_json_response({
                 "status": "SUCCESS",
@@ -733,6 +782,49 @@ fi
                 "sha256_seal": fleet_data["fleet_attestation"]["sha256_fleet_seal"],
                 "triage": triage_res,
             })
+            return
+
+        # 2b. Record Analyst Finding Disposition: POST /api/dispositions (Analyst or Super Admin)
+        if path == "/api/dispositions":
+            if not self._is_authenticated(required_role="security_analyst"):
+                self._send_json_response({"error": "Unauthorized: Security Analyst or Super Admin role required"}, status=HTTPStatus.FORBIDDEN)
+                return
+            data, err = self._read_json_body()
+            if err:
+                self._send_json_response({"error": err}, status=HTTPStatus.BAD_REQUEST)
+                return
+            verdict = str(data.get("verdict", "")).strip()
+            if verdict not in VERDICTS:
+                self._send_json_response({"error": f"Invalid verdict. Expected one of: {', '.join(VERDICTS)}"}, status=HTTPStatus.BAD_REQUEST)
+                return
+            host = str(data.get("host") or "unknown-host")
+            finding_stub = {
+                "category": str(data.get("category", "")),
+                "rule_id": str(data.get("rule_id", "")),
+                "tool": str(data.get("tool", "")),
+            }
+            fp = str(data.get("fingerprint") or finding_fingerprint(finding_stub, host)).strip()
+            analyst_email = str((self.current_user or {}).get("email") or "admin@shadowaudit.local")
+            store = DispositionStore(DEFAULT_STORE)
+            disp = store.append(
+                Disposition(
+                    fingerprint=fp,
+                    verdict=verdict,
+                    analyst=analyst_email,
+                    rationale=str(data.get("rationale", "")),
+                    host=host,
+                    category=finding_stub["category"],
+                    rule_id=finding_stub["rule_id"],
+                    tool=finding_stub["tool"],
+                    rule_risk=str(data.get("rule_risk", "")),
+                    evidence=str(data.get("evidence", "")),
+                )
+            )
+            self._send_json_response({
+                "status": "RECORDED",
+                "disposition": json.loads(disp.to_json()),
+                "stats": store.stats(),
+            }, status=HTTPStatus.CREATED)
             return
 
         # 3. Authentication: POST /api/auth/login (Step 1: Email + Password)
@@ -941,7 +1033,7 @@ def run_server(
     token: Optional[str] = None,
 ) -> None:
     """Starts the ShadowAudit central management server."""
-    global AUDIT_DROPS_DIR, ADMIN_STORE
+    global AUDIT_DROPS_DIR, ADMIN_STORE, APPLIANCE_DB
     if drop_dir:
         AUDIT_DROPS_DIR = Path(drop_dir)
     AUDIT_DROPS_DIR.mkdir(parents=True, exist_ok=True)
@@ -950,6 +1042,7 @@ def run_server(
     DASHBOARD_DIR.mkdir(parents=True, exist_ok=True)
 
     ADMIN_STORE = AdminStore(STATE_DIR / "admins.json")
+    APPLIANCE_DB = ApplianceDB(STATE_DIR / "shadow_audit.db")
     console_token = get_or_create_console_token(token)
     ingest_token = derive_ingest_token(console_token)
     init_email, init_pwd = ADMIN_STORE.bootstrap_default_admin_if_empty(console_token)

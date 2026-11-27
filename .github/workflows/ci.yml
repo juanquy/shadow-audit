@@ -78,3 +78,18 @@ jobs:
           chmod +x scripts/build_binaries.sh
           ./scripts/build_binaries.sh
           python -m pytest -v tests/test_binary_execution.py
+
+  test-worker:
+    name: Test Cloudflare License Worker (Node.js)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run Worker unit tests
+        run: node --test tests/test_cloudflare_worker.mjs

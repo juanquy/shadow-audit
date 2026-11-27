@@ -214,6 +214,57 @@
   .badge.cat { background: rgba(56, 189, 248, 0.12); color: var(--accent-blue); font-family: ui-monospace, monospace; font-size: 0.75rem; }
   .badge.version { background: #374151; color: #d1d5db; border-radius: 4px; padding: 0.15rem 0.4rem; font-size: 0.7rem; }
   .badge.hardware { background: rgba(167, 139, 250, 0.15); color: var(--accent-purple); border: 1px solid rgba(167, 139, 250, 0.3); }
+  .badge.verdict-true_violation { background: rgba(248, 113, 113, 0.18); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.35); }
+  .badge.verdict-accepted_risk { background: rgba(251, 191, 36, 0.18); color: #fcd34d; border: 1px solid rgba(251, 191, 36, 0.35); }
+  .badge.verdict-false_positive { background: rgba(52, 211, 153, 0.18); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.35); }
+  .badge.verdict-needs_info { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); }
+  .badge.verdict-unreviewed { background: rgba(100, 116, 139, 0.16); color: #94a3b8; border: 1px solid rgba(100, 116, 139, 0.3); }
+  .verdict-btn-group { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.35rem; }
+  .verdict-btn {
+    background: #0f172a;
+    color: #cbd5e1;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 0.18rem 0.45rem;
+    font-size: 0.68rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .verdict-btn:hover { border-color: var(--accent-blue); color: #ffffff; }
+  .verdict-btn.active { background: rgba(56, 189, 248, 0.22); border-color: var(--accent-blue); color: #ffffff; }
+  .btn-consolidate {
+    background: linear-gradient(135deg, #0284c7, #2563eb);
+    color: #ffffff;
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    border-radius: 8px;
+    padding: 0.5rem 0.95rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    transition: opacity 0.15s ease, transform 0.15s ease;
+  }
+  .btn-consolidate:hover { opacity: 0.92; transform: translateY(-1px); }
+  .btn-consolidate:disabled { opacity: 0.55; cursor: wait; transform: none; }
+  .qr-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.45rem;
+    margin-bottom: 1rem;
+  }
+  .qr-box {
+    background: #ffffff;
+    padding: 10px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  }
 
   /* AXIOM Enterprise Triage Section */
   .axiom-card {
@@ -869,10 +920,16 @@
         Calculating seal...
       </div>
     </div>
-    <div>
-      <span class="posture-badge posture-noncompliant" id="posture-badge">
-        Evaluating Posture...
-      </span>
+    <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 0.5rem;">
+      <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap; justify-content: flex-end;">
+        <button id="btn-consolidate-fleet" class="btn-consolidate" onclick="triggerFleetConsolidation()" title="Consolidate all workstation drops, refresh AI-BOM & seal">
+          ⚡ Consolidate Fleet
+        </button>
+        <span class="posture-badge posture-noncompliant" id="posture-badge">
+          Evaluating Posture...
+        </span>
+      </div>
+      <div id="consolidate-status" style="font-size: 0.76rem; color: var(--text-secondary); display: none;"></div>
     </div>
   </section>
 
@@ -905,15 +962,16 @@
   <table>
     <thead>
       <tr>
-        <th style="width: 130px;">Category</th>
+        <th style="width: 115px;">Category</th>
         <th>Asset / Tool</th>
-        <th style="width: 90px;">Risk</th>
+        <th style="width: 85px;">Risk</th>
         <th>Regulatory Mapping</th>
         <th>Evidence / File Location</th>
+        <th style="width: 195px;">Analyst Verdict</th>
       </tr>
     </thead>
     <tbody id="findings-body">
-      <tr><td colspan="5" style="text-align:center; color:var(--text-secondary);">Loading telemetry...</td></tr>
+      <tr><td colspan="6" style="text-align:center; color:var(--text-secondary);">Loading telemetry...</td></tr>
     </tbody>
   </table>
 
@@ -1816,8 +1874,13 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
         Add an extra layer of defense using RFC 6238 TOTP (Google Authenticator, Microsoft Authenticator, 1Password, Authy).
       </p>
 
+      <div class="qr-wrapper">
+        <div id="mfa-qr-container" class="qr-box" aria-label="TOTP Authenticator QR Code"></div>
+        <small style="color: #94a3b8; font-size: 0.78rem;">Scan with your authenticator app (100% offline SVG — zero external network calls).</small>
+      </div>
+
       <div class="auth-form-group">
-        <label>1. Authenticator Base32 Secret Key</label>
+        <label>1. Authenticator Base32 Secret Key (Manual Fallback)</label>
         <div style="display: flex; gap: 0.5rem; align-items: center;">
           <input type="text" id="mfa-setup-secret" class="auth-input" readonly style="font-family: monospace; font-size: 0.95rem; letter-spacing: 1px;" />
           <button class="btn-secondary" onclick="copyMfaSecret()" style="white-space: nowrap;">Copy Key</button>
@@ -1954,7 +2017,7 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
           document.getElementById("org-name").textContent = "Protected Console";
           document.getElementById("scan-time").textContent = "Locked";
           document.getElementById("seal-digest").textContent = "Sign in with your administrator account to view fleet telemetry";
-          document.getElementById("findings-body").innerHTML = "<tr><td colspan='5' style='text-align:center; color:var(--accent-blue); padding:1.5rem;'>🔒 Fleet telemetry is protected. Click <strong>Sign In</strong> in the top-right header to unlock.</td></tr>";
+          document.getElementById("findings-body").innerHTML = "<tr><td colspan='6' style='text-align:center; color:var(--accent-blue); padding:1.5rem;'>🔒 Fleet telemetry is protected. Click <strong>Sign In</strong> in the top-right header to unlock.</td></tr>";
           document.getElementById("bom-body").innerHTML = "<tr><td colspan='4' style='text-align:center; color:var(--text-secondary);'>Sign in required.</td></tr>";
           document.getElementById("footer-status").textContent = "Authentication required";
           return;
@@ -1965,16 +2028,31 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
         const resBom = await fetch("ai_bom.json", opts);
         const bomData = resBom.ok ? await resBom.json() : null;
 
-        // 3. Fetch Compliance Evidence
+        // 3. Fetch Compliance Evidence & Analyst Dispositions
         let compData = null;
         try {
           const resComp = await fetch("iso42001_evidence.json", opts);
           if (resComp.ok) compData = await resComp.json();
         } catch (_) {}
 
+        const dispByKey = {};
+        try {
+          const resDisp = await fetch("/api/dispositions", opts);
+          if (resDisp.ok) {
+            const dispPayload = await resDisp.json();
+            const latestMap = dispPayload.latest || {};
+            Object.entries(latestMap).forEach(([fp, d]) => {
+              dispByKey[fp] = d;
+              const composite = `${d.host || ""}|${d.category || ""}|${d.rule_id || ""}|${d.tool || ""}`;
+              dispByKey[composite] = d;
+            });
+          }
+        } catch (_) {}
+
         // Populate Header Meta
+        const defaultHost = (auditData && (auditData.host || (auditData.fleet_attestation ? `Fleet (${auditData.fleet_attestation.hosts_count || 0} hosts)` : ""))) || "Local Host";
         if (auditData) {
-          document.getElementById("host-name").textContent = auditData.host || "Local Host";
+          document.getElementById("host-name").textContent = defaultHost;
           document.getElementById("org-name").textContent = auditData.company || "Configured Org";
           document.getElementById("scan-time").textContent = auditData.generated_at ? new Date(auditData.generated_at).toLocaleString() : "Unknown";
           
@@ -1990,20 +2068,20 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
         const postureEl = document.getElementById("posture-badge");
         const sealVersionEl = document.getElementById("seal-version");
 
-        if (compData && compData.attestation) {
-          const att = compData.attestation;
-          sealDigestEl.textContent = att.sha256_evidence_seal || "N/A";
+        const att = (compData && compData.attestation) || (auditData && auditData.fleet_attestation) || null;
+        if (att) {
+          sealDigestEl.textContent = att.sha256_evidence_seal || att.sha256_fleet_seal || "N/A";
           sealVersionEl.textContent = `Version ${att.seal_version || 2}`;
 
           const isCompliant = att.status === "COMPLIANT";
           postureEl.className = `posture-badge ${isCompliant ? 'posture-compliant' : 'posture-noncompliant'}`;
           postureEl.textContent = isCompliant ? "COMPLIANT" : "NON-COMPLIANT";
         } else {
-          sealDigestEl.textContent = "Run `shadow_audit audit` to generate seal";
+          sealDigestEl.textContent = "Run `shadow_audit audit` or click Consolidate Fleet to generate seal";
         }
 
-        // Copy-to-clipboard for Evidence Seal
-        sealDigestEl.addEventListener("click", () => {
+        // Copy-to-clipboard for Evidence Seal (idempotent assignment)
+        sealDigestEl.onclick = () => {
           const text = sealDigestEl.textContent.trim();
           if (text && text.length === 64) {
             navigator.clipboard.writeText(text);
@@ -2011,7 +2089,7 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
             sealDigestEl.textContent = "Copied to clipboard!";
             setTimeout(() => { sealDigestEl.textContent = prev; }, 1200);
           }
-        });
+        };
 
         // Populate Findings Table
         const findingsTbody = document.getElementById("findings-body");
@@ -2019,13 +2097,29 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
 
         const findingsList = (compData && compData.findings) ? compData.findings : (auditData ? auditData.findings : []);
         if (!findingsList || findingsList.length === 0) {
-          findingsTbody.innerHTML = "<tr><td colspan='5' style='text-align:center; color:#34d399;'>No policy violations or shadow AI detected. Endpoint complies with AI governance.</td></tr>";
+          findingsTbody.innerHTML = "<tr><td colspan='6' style='text-align:center; color:#34d399;'>No policy violations or shadow AI detected. Endpoint complies with AI governance.</td></tr>";
         } else {
+          const verdictLabels = {
+            true_violation: "True Violation",
+            accepted_risk: "Accepted Risk",
+            false_positive: "False Positive",
+            needs_info: "Needs Info",
+          };
           findingsList.forEach(f => {
             const tr = document.createElement("tr");
             const risk = (f.risk || "medium").toLowerCase();
-            const cat = f.rule_id ? f.rule_id.split("-")[0] : "AI";
-            
+            const cat = f.rule_id ? f.rule_id.split("-")[0] : (f.category || "AI");
+            const fHost = f.host || (auditData && auditData.host) || "unknown-host";
+            const fCategory = f.category || "";
+            const fRuleId = f.rule_id || "";
+            const fTool = f.tool || "Unknown Tool";
+            const fEvidence = f.evidence || "";
+            const compositeKey = `${fHost}|${fCategory}|${fRuleId}|${fTool}`;
+            const currentDisp = (f.fingerprint && dispByKey[f.fingerprint]) || dispByKey[compositeKey] || null;
+            const currentVerdict = currentDisp ? currentDisp.verdict : "";
+            const badgeClass = currentVerdict ? `verdict-${currentVerdict}` : "verdict-unreviewed";
+            const badgeText = currentVerdict ? (verdictLabels[currentVerdict] || currentVerdict) : "Unreviewed";
+
             let mappingHtml = "";
             if (f.framework_controls) {
               mappingHtml = `<div style="font-size:0.75rem; color:#94a3b8;">ISO 42001: ${escapeHtml(f.framework_controls.iso_42001 || "A.4.2")}</div>` +
@@ -2034,12 +2128,32 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
               mappingHtml = `<span style="color:#64748b; font-size:0.8rem;">${escapeHtml(f.note || "Unapproved asset")}</span>`;
             }
 
+            const btnAttr = (verdict) =>
+              `class="verdict-btn${currentVerdict === verdict ? " active" : ""}" ` +
+              `data-verdict="${verdict}" ` +
+              `data-host="${escapeHtml(fHost)}" ` +
+              `data-category="${escapeHtml(fCategory)}" ` +
+              `data-rule-id="${escapeHtml(fRuleId)}" ` +
+              `data-tool="${escapeHtml(fTool)}" ` +
+              `data-risk="${escapeHtml(risk)}" ` +
+              `data-evidence="${escapeHtml(fEvidence.slice(0, 240))}" ` +
+              `onclick="recordFindingDisposition(this)"`;
+
+            const verdictCellHtml =
+              `<div><span class="badge ${badgeClass}" data-role="verdict-badge">${escapeHtml(badgeText)}</span></div>` +
+              `<div class="verdict-btn-group">` +
+                `<button type="button" ${btnAttr("true_violation")} title="Mark as True Policy Violation">Violation</button>` +
+                `<button type="button" ${btnAttr("accepted_risk")} title="Mark as Accepted Business Risk">Accept</button>` +
+                `<button type="button" ${btnAttr("false_positive")} title="Mark as False Positive">FP</button>` +
+              `</div>`;
+
             tr.innerHTML = 
               `<td><span class="badge cat">${escapeHtml(cat)}</span></td>` +
-              `<td><strong>${escapeHtml(f.tool || "Unknown Tool")}</strong></td>` +
+              `<td><strong>${escapeHtml(fTool)}</strong></td>` +
               `<td><span class="badge ${risk}">${risk.toUpperCase()}</span></td>` +
               `<td>${mappingHtml}</td>` +
-              `<td style="font-family:ui-monospace, monospace; font-size:0.78rem; color:#94a3b8;">${escapeHtml(f.evidence || "")}</td>`;
+              `<td style="font-family:ui-monospace, monospace; font-size:0.78rem; color:#94a3b8;">${escapeHtml(fEvidence)}</td>` +
+              `<td>${verdictCellHtml}</td>`;
             findingsTbody.appendChild(tr);
           });
         }
@@ -2362,6 +2476,378 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
       }
     }
 
+    // =========================================================================
+    // Offline Zero-Dependency QR Code Model 2 SVG Generator (ISO/IEC 18004)
+    // Supports Byte Mode, ECC Level L, Versions 1-10 (up to 271 UTF-8 bytes)
+    // =========================================================================
+    const QR_GF_EXP = new Uint8Array(512);
+    const QR_GF_LOG = new Uint8Array(256);
+    (() => {
+      let x = 1;
+      for (let i = 0; i < 255; i++) {
+        QR_GF_EXP[i] = x;
+        QR_GF_LOG[x] = i;
+        x <<= 1;
+        if (x & 0x100) x ^= 0x11d;
+      }
+      for (let i = 255; i < 512; i++) QR_GF_EXP[i] = QR_GF_EXP[i - 255];
+    })();
+
+    function qrGfMul(a, b) {
+      return a === 0 || b === 0 ? 0 : QR_GF_EXP[QR_GF_LOG[a] + QR_GF_LOG[b]];
+    }
+
+    function qrRsRemainder(data, ecLen) {
+      let gen = [1];
+      for (let i = 0; i < ecLen; i++) {
+        const next = new Array(gen.length + 1).fill(0);
+        for (let j = 0; j < gen.length; j++) {
+          next[j] ^= gen[j];
+          next[j + 1] ^= qrGfMul(gen[j], QR_GF_EXP[i]);
+        }
+        gen = next;
+      }
+      const buf = new Uint8Array(data.length + ecLen);
+      buf.set(data);
+      for (let i = 0; i < data.length; i++) {
+        const coef = buf[i];
+        if (coef !== 0) {
+          for (let j = 0; j < gen.length; j++) {
+            buf[i + j] ^= qrGfMul(gen[j], coef);
+          }
+        }
+      }
+      return buf.slice(data.length);
+    }
+
+    // [version, totalDataBytes, ecBytesPerBlock, [[blockCount, dataBytes], ...], alignCenters]
+    const QR_VERSIONS_L = [
+      [1, 19, 7, [[1, 19]], []],
+      [2, 34, 10, [[1, 34]], [6, 18]],
+      [3, 55, 15, [[1, 55]], [6, 22]],
+      [4, 80, 20, [[1, 80]], [6, 26]],
+      [5, 108, 26, [[1, 108]], [6, 30]],
+      [6, 136, 18, [[2, 68]], [6, 34]],
+      [7, 156, 20, [[2, 78]], [6, 22, 38]],
+      [8, 194, 24, [[2, 97]], [6, 24, 42]],
+      [9, 232, 30, [[2, 116]], [6, 26, 46]],
+      [10, 274, 18, [[2, 68], [2, 69]], [6, 28, 50]],
+    ];
+
+    function renderQrSvg(text, pixelSize = 188) {
+      const bytes = new TextEncoder().encode(String(text || ""));
+      let spec = null;
+      for (const cand of QR_VERSIONS_L) {
+        const countBits = cand[0] >= 10 ? 16 : 8;
+        const neededBits = 4 + countBits + bytes.length * 8;
+        if (neededBits <= cand[1] * 8) { spec = cand; break; }
+      }
+      if (!spec) {
+        return `<div style="color:#334155;font-size:0.78rem;padding:0.5rem;">URI too long for QR — use manual Base32 key below.</div>`;
+      }
+
+      const [ver, totalDataBytes, ecPerBlock, groups, alignCenters] = spec;
+      const bits = [];
+      const pushBits = (val, len) => {
+        for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1);
+      };
+      pushBits(0b0100, 4); // Byte mode
+      pushBits(bytes.length, ver >= 10 ? 16 : 8);
+      for (const b of bytes) pushBits(b, 8);
+      const maxBits = totalDataBytes * 8;
+      for (let i = 0; i < 4 && bits.length < maxBits; i++) bits.push(0);
+      while (bits.length % 8 !== 0) bits.push(0);
+
+      const dataCodewords = [];
+      for (let i = 0; i < bits.length; i += 8) {
+        let v = 0;
+        for (let j = 0; j < 8; j++) v = (v << 1) | bits[i + j];
+        dataCodewords.push(v);
+      }
+      const pads = [0xec, 0x11];
+      let pIdx = 0;
+      while (dataCodewords.length < totalDataBytes) {
+        dataCodewords.push(pads[pIdx++ & 1]);
+      }
+
+      const dataBlocks = [];
+      const ecBlocks = [];
+      let offset = 0;
+      for (const [cnt, len] of groups) {
+        for (let i = 0; i < cnt; i++) {
+          const blk = new Uint8Array(dataCodewords.slice(offset, offset + len));
+          offset += len;
+          dataBlocks.push(blk);
+          ecBlocks.push(qrRsRemainder(blk, ecPerBlock));
+        }
+      }
+
+      const interleaved = [];
+      const maxDataLen = Math.max(...dataBlocks.map(b => b.length));
+      for (let i = 0; i < maxDataLen; i++) {
+        for (const blk of dataBlocks) if (i < blk.length) interleaved.push(blk[i]);
+      }
+      for (let i = 0; i < ecPerBlock; i++) {
+        for (const ec of ecBlocks) interleaved.push(ec[i]);
+      }
+
+      const size = 17 + 4 * ver;
+      const mod = Array.from({ length: size }, () => new Uint8Array(size));
+      const isFunc = Array.from({ length: size }, () => new Uint8Array(size));
+      const setFunc = (r, c, v) => {
+        if (r >= 0 && r < size && c >= 0 && c < size) {
+          mod[r][c] = v ? 1 : 0;
+          isFunc[r][c] = 1;
+        }
+      };
+
+      // Finder patterns + separators
+      const drawFinder = (r0, c0) => {
+        for (let dr = -1; dr <= 7; dr++) {
+          for (let dc = -1; dc <= 7; dc++) {
+            const r = r0 + dr, c = c0 + dc;
+            if (r < 0 || r >= size || c < 0 || c >= size) continue;
+            const dark = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6 &&
+              (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4));
+            setFunc(r, c, dark ? 1 : 0);
+          }
+        }
+      };
+      drawFinder(0, 0);
+      drawFinder(0, size - 7);
+      drawFinder(size - 7, 0);
+
+      // Alignment patterns
+      for (const r of alignCenters) {
+        for (const c of alignCenters) {
+          if ((r <= 8 && c <= 8) || (r <= 8 && c >= size - 9) || (r >= size - 9 && c <= 8)) continue;
+          for (let dr = -2; dr <= 2; dr++) {
+            for (let dc = -2; dc <= 2; dc++) {
+              const dark = Math.max(Math.abs(dr), Math.abs(dc)) !== 1;
+              setFunc(r + dr, c + dc, dark ? 1 : 0);
+            }
+          }
+        }
+      }
+
+      // Timing patterns & dark module
+      for (let i = 8; i < size - 8; i++) {
+        setFunc(6, i, i % 2 === 0 ? 1 : 0);
+        setFunc(i, 6, i % 2 === 0 ? 1 : 0);
+      }
+      setFunc(size - 8, 8, 1);
+
+      // Reserve format info cells
+      for (let i = 0; i <= 8; i++) {
+        if (i !== 6) { setFunc(8, i, 0); setFunc(i, 8, 0); }
+      }
+      for (let i = 0; i < 8; i++) setFunc(8, size - 1 - i, 0);
+      for (let i = 0; i < 7; i++) setFunc(size - 1 - i, 8, 0);
+
+      // Version info (Versions 7-10)
+      if (ver >= 7) {
+        let vBits = ver << 12;
+        for (let i = 5; i >= 0; i--) {
+          if (vBits & (1 << (i + 12))) vBits ^= (0x1f25 << i);
+        }
+        const vInfo = (ver << 12) | vBits;
+        for (let i = 0; i < 18; i++) {
+          const bit = (vInfo >>> i) & 1;
+          const a = Math.floor(i / 3);
+          const b = size - 11 + (i % 3);
+          setFunc(a, b, bit);
+          setFunc(b, a, bit);
+        }
+      }
+
+      // Place data + EC bits in zigzag order
+      let bitIdx = 0;
+      const totalStreamBits = interleaved.length * 8;
+      let upward = true;
+      for (let col = size - 1; col >= 1; col -= 2) {
+        if (col === 6) col--;
+        for (let step = 0; step < size; step++) {
+          const row = upward ? size - 1 - step : step;
+          for (let dx = 0; dx < 2; dx++) {
+            const c = col - dx;
+            if (!isFunc[row][c]) {
+              let bit = 0;
+              if (bitIdx < totalStreamBits) {
+                bit = (interleaved[bitIdx >> 3] >>> (7 - (bitIdx & 7))) & 1;
+                bitIdx++;
+              }
+              mod[row][c] = bit;
+            }
+          }
+        }
+        upward = !upward;
+      }
+
+      const maskFn = [
+        (r, c) => (r + c) % 2 === 0,
+        (r, c) => r % 2 === 0,
+        (r, c) => c % 3 === 0,
+        (r, c) => (r + c) % 3 === 0,
+        (r, c) => (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0,
+        (r, c) => ((r * c) % 2) + ((r * c) % 3) === 0,
+        (r, c) => (((r * c) % 2) + ((r * c) % 3)) % 2 === 0,
+        (r, c) => (((r + c) % 2) + ((r * c) % 3)) % 2 === 0,
+      ];
+
+      const writeFormat = (grid, maskId) => {
+        const data5 = (0b01 << 3) | maskId; // ECC Level L = 01
+        let rem = data5 << 10;
+        for (let i = 4; i >= 0; i--) {
+          if (rem & (1 << (i + 10))) rem ^= (0x537 << i);
+        }
+        const fmt = ((data5 << 10) | rem) ^ 0x5412;
+        for (let i = 0; i < 6; i++) grid[8][i] = (fmt >>> (14 - i)) & 1;
+        grid[8][7] = (fmt >>> 8) & 1;
+        grid[8][8] = (fmt >>> 7) & 1;
+        grid[7][8] = (fmt >>> 6) & 1;
+        for (let i = 0; i < 6; i++) grid[5 - i][8] = (fmt >>> (5 - i)) & 1;
+        for (let i = 0; i < 7; i++) grid[size - 1 - i][8] = (fmt >>> (14 - i)) & 1;
+        for (let i = 0; i < 8; i++) grid[8][size - 8 + i] = (fmt >>> (7 - i)) & 1;
+      };
+
+      const scoreGrid = (grid) => {
+        let penalty = 0;
+        for (let r = 0; r < size; r++) {
+          let runR = 1, runC = 1;
+          for (let i = 1; i < size; i++) {
+            if (grid[r][i] === grid[r][i - 1]) { runR++; if (runR === 5) penalty += 3; else if (runR > 5) penalty += 1; }
+            else runR = 1;
+            if (grid[i][r] === grid[i - 1][r]) { runC++; if (runC === 5) penalty += 3; else if (runC > 5) penalty += 1; }
+            else runC = 1;
+          }
+        }
+        let dark = 0;
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            if (grid[r][c]) dark++;
+            if (r + 1 < size && c + 1 < size) {
+              const v = grid[r][c];
+              if (v === grid[r][c + 1] && v === grid[r + 1][c] && v === grid[r + 1][c + 1]) penalty += 3;
+            }
+          }
+        }
+        const pct = Math.abs(Math.round((dark * 100) / (size * size)) - 50);
+        penalty += Math.floor(pct / 5) * 10;
+        return penalty;
+      };
+
+      let bestGrid = null;
+      let bestScore = Infinity;
+      for (let m = 0; m < 8; m++) {
+        const cand = mod.map((row, r) => row.map((val, c) => (!isFunc[r][c] && maskFn[m](r, c)) ? (val ^ 1) : val));
+        writeFormat(cand, m);
+        const s = scoreGrid(cand);
+        if (s < bestScore) { bestScore = s; bestGrid = cand; }
+      }
+
+      const quiet = 4;
+      const dim = size + quiet * 2;
+      let pathD = "";
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          if (bestGrid[r][c]) pathD += `M${c + quiet},${r + quiet}h1v1h-1z`;
+        }
+      }
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${dim} ${dim}" width="${pixelSize}" height="${pixelSize}" shape-rendering="crispEdges"><rect width="${dim}" height="${dim}" fill="#ffffff"/><path d="${pathD}" fill="#0b0e14"/></svg>`;
+    }
+
+    async function triggerFleetConsolidation() {
+      const btn = document.getElementById("btn-consolidate-fleet");
+      const statusEl = document.getElementById("consolidate-status");
+      const token = getActiveAuthToken();
+      if (!token) {
+        openLoginModal();
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = "⏳ Consolidating...";
+      statusEl.style.display = "block";
+      statusEl.style.color = "var(--accent-blue)";
+      statusEl.textContent = "Consolidating workstation drops & sealing compliance certificate...";
+      try {
+        const res = await fetch("/api/consolidate", {
+          method: "POST",
+          headers: { "Authorization": `Bearer ${token}` },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          statusEl.style.color = "#f87171";
+          statusEl.textContent = data.error || `Consolidation failed (HTTP ${res.status}).`;
+          return;
+        }
+        statusEl.style.color = "#34d399";
+        statusEl.textContent = `✓ Consolidated ${data.hosts_consolidated || 0} host(s) • ${data.compliance_status || "SEALED"}`;
+        await loadTelemetry();
+      } catch (e) {
+        statusEl.style.color = "#f87171";
+        statusEl.textContent = `Network error: ${e.message}`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "⚡ Consolidate Fleet";
+      }
+    }
+
+    async function recordFindingDisposition(btn) {
+      const token = getActiveAuthToken();
+      if (!token) {
+        openLoginModal();
+        return;
+      }
+      const verdict = btn.dataset.verdict || "";
+      const payload = {
+        verdict,
+        host: btn.dataset.host || "unknown-host",
+        category: btn.dataset.category || "",
+        rule_id: btn.dataset.ruleId || "",
+        tool: btn.dataset.tool || "",
+        rule_risk: btn.dataset.risk || "",
+        evidence: btn.dataset.evidence || "",
+      };
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/dispositions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          alert(data.error || `Could not save disposition (HTTP ${res.status}).`);
+          return;
+        }
+        const cell = btn.closest("td");
+        if (cell) {
+          const labels = {
+            true_violation: "True Violation",
+            accepted_risk: "Accepted Risk",
+            false_positive: "False Positive",
+            needs_info: "Needs Info",
+          };
+          const badge = cell.querySelector("[data-role='verdict-badge']");
+          if (badge) {
+            badge.className = `badge verdict-${verdict}`;
+            badge.textContent = labels[verdict] || verdict;
+          }
+          cell.querySelectorAll(".verdict-btn").forEach(b => {
+            b.classList.toggle("active", b.dataset.verdict === verdict);
+          });
+        }
+        document.getElementById("footer-status").textContent = `Disposition saved: ${payload.tool} → ${verdict}`;
+      } catch (e) {
+        alert(`Network error saving disposition: ${e.message}`);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
     async function openMfaSetupModal() {
       const token = getActiveAuthToken();
       if (!token) return;
@@ -2381,6 +2867,11 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
         document.getElementById("mfa-setup-secret").value = data.secret;
         document.getElementById("mfa-setup-confirm-code").value = "";
         document.getElementById("mfa-setup-error").style.display = "none";
+
+        const qrContainer = document.getElementById("mfa-qr-container");
+        if (qrContainer) {
+          qrContainer.innerHTML = renderQrSvg(data.uri || `otpauth://totp/ShadowAudit?secret=${data.secret}`, 188);
+        }
 
         const container = document.getElementById("mfa-backup-codes-container");
         container.innerHTML = (data.backup_codes || []).map(c => `

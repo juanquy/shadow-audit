@@ -52,24 +52,27 @@ def test_package_intunewin_creation_and_cryptographic_verification(tmp_path: Pat
     assert created_path.exists()
     assert created_path == out_file
 
-    # 3. Verify outer zip structure
+    # 3. Verify outer zip structure matches official Microsoft IntuneWinPackage layout
     with zipfile.ZipFile(out_file, "r") as outer_zf:
         namelist = outer_zf.namelist()
-        assert "Metadata/Detection.xml" in namelist
-        
-        content_files = [name for name in namelist if name.startswith("Contents/")]
-        assert len(content_files) == 1
-        content_name = content_files[0]
-        assert content_name == "Contents/install.ps1.intunewin"
+        assert "IntuneWinPackage/Metadata/Detection.xml" in namelist
+        assert "IntuneWinPackage/Contents/IntunePackage.intunewin" in namelist
 
-        manifest_xml_bytes = outer_zf.read("Metadata/Detection.xml")
-        ciphertext = outer_zf.read(content_name)
+        manifest_xml_bytes = outer_zf.read("IntuneWinPackage/Metadata/Detection.xml")
+        encrypted_blob = outer_zf.read("IntuneWinPackage/Contents/IntunePackage.intunewin")
+
+    # Official format: HMAC (32 bytes) + IV (16 bytes) + AES-256-CBC ciphertext
+    assert len(encrypted_blob) > 48
+    blob_mac = encrypted_blob[:32]
+    blob_iv = encrypted_blob[32:48]
+    ciphertext = encrypted_blob[48:]
 
     # 4. Parse Detection.xml
     root = ET.fromstring(manifest_xml_bytes)
     assert root.tag == "ApplicationInfo"
-    assert root.attrib.get("Name") == "ShadowAuditTest"
-    assert root.find("FileName").text == "install.ps1"
+    assert root.find("Name").text == "ShadowAuditTest"
+    assert root.find("FileName").text == "IntunePackage.intunewin"
+    assert root.find("SetupFile").text == "install.ps1"
 
     enc_info = root.find("EncryptionInfo")
     assert enc_info is not None
@@ -84,6 +87,8 @@ def test_package_intunewin_creation_and_cryptographic_verification(tmp_path: Pat
     assert len(aes_key) == 32
     assert len(mac_key) == 32
     assert len(iv) == 16
+    assert iv == blob_iv
+    assert mac == blob_mac
     assert digest_alg == "SHA256"
 
     # 5. Cryptographic verification: HMAC over (IV + ciphertext)
@@ -95,6 +100,7 @@ def test_package_intunewin_creation_and_cryptographic_verification(tmp_path: Pat
     decryptor = cipher.decryptor()
     padded_plaintext = decryptor.update(ciphertext) + decryptor.finalize()
     decrypted_zip_bytes = _unpad_pkcs7(padded_plaintext)
+    assert int(root.find("UnencryptedContentSize").text) == len(decrypted_zip_bytes)
 
     # 7. Integrity verification: SHA-256 hash
     assert hashlib.sha256(decrypted_zip_bytes).digest() == file_digest

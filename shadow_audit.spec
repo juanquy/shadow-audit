@@ -45,6 +45,8 @@ hiddenimports = [
     'shadow_audit.reporting',
     'shadow_audit.server',
     'shadow_audit.auth',
+    'shadow_audit.storage',
+    'sqlite3',
     'shadow_audit.monitors.process_monitor',
     'shadow_audit.monitors.mcp_monitor',
     'shadow_audit.monitors.local_ai_monitor',
@@ -70,7 +72,6 @@ excludes = [
     'IPython',
     'notebook',
     'pytest',
-    'sqlite3',
     'setuptools',
     # Optional GPU triage backend (shadow_audit/triage/engine.py) is never shipped in the
     # workstation binary; without these excludes PyInstaller bundles ~4.5 GB of CUDA libs.

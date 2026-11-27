@@ -7,20 +7,40 @@ Detects:
 """
 from __future__ import annotations
 
+import json
 import shutil
 import socket
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-# Known default ports used by local LLM servers
+# Known default ports used by local LLM servers:
+# (port, label, endpoint, requires_http_fingerprint)
+# Generic ports (8080, 8000) require a lightweight local HTTP AI fingerprint check
+# so non-AI services (ShadowAudit appliance, Tomcat, Jenkins, Vite) never false-positive.
 KNOWN_LOCAL_LLM_PORTS = [
-    (11434, "Ollama Server", "http://127.0.0.1:11434"),
-    (1234, "LM Studio Local Server", "http://127.0.0.1:1234"),
-    (8080, "LocalAI / llama.cpp Server", "http://127.0.0.1:8080"),
-    (8000, "vLLM / Text-Gen Endpoint", "http://127.0.0.1:8000"),
+    (11434, "Ollama Server", "http://127.0.0.1:11434", False),
+    (1234, "LM Studio Local Server", "http://127.0.0.1:1234", False),
+    (8080, "LocalAI / llama.cpp Server", "http://127.0.0.1:8080", True),
+    (8000, "vLLM / Text-Gen Endpoint", "http://127.0.0.1:8000", True),
 ]
+
+# AI inference signature tokens checked only on localhost HTTP responses for generic ports
+_AI_HTTP_PATHS = ("/v1/models", "/api/tags", "/props")
+_AI_RESPONSE_MARKERS = (
+    '"object":"list"',
+    '"object": "list"',
+    '"models"',
+    "llama.cpp",
+    "localai",
+    "ollama",
+    "vllm",
+    "lm studio",
+    "text-generation",
+)
 
 # Known AI coding and autonomous agents on developer workstations
 KNOWN_AGENT_BINARIES = [
@@ -58,21 +78,60 @@ class LocalAIMonitor:
         except Exception:
             return False
 
+    @staticmethod
+    def _verify_ai_http_endpoint(port: int, host: str = "127.0.0.1", timeout: float = 0.25) -> bool:
+        """Verify a generic localhost port (e.g. 8080/8000) is actually serving an AI inference API.
+
+        Strict Zero-Egress: connects ONLY to loopback (127.0.0.1) with read-only GET requests.
+        """
+        for path in _AI_HTTP_PATHS:
+            url = f"http://{host}:{port}{path}"
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": "ShadowAudit-LocalProbe/2.0"}, method="GET")
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    server_hdr = (resp.headers.get("Server") or "").lower()
+                    if "shadowaudit" in server_hdr:
+                        return False
+                    body = resp.read(2048).decode("utf-8", errors="ignore").lower()
+                    if any(marker in body or marker in server_hdr for marker in _AI_RESPONSE_MARKERS):
+                        return True
+                    # Check JSON schema for OpenAI-compatible /v1/models response
+                    try:
+                        parsed = json.loads(body)
+                        if isinstance(parsed, dict) and (
+                            parsed.get("object") == "list" or "models" in parsed or "default_generation_settings" in parsed
+                        ):
+                            return True
+                    except Exception:
+                        pass
+            except urllib.error.HTTPError as e:
+                server_hdr = (e.headers.get("Server") or "").lower() if e.headers else ""
+                if "shadowaudit" in server_hdr:
+                    return False
+                if any(marker in server_hdr for marker in ("llama.cpp", "ollama", "vllm", "localai")):
+                    return True
+            except Exception:
+                continue
+        return False
+
     def scan_ports(self) -> List[LocalAIService]:
-        """Scan localhost for known inference ports."""
+        """Scan localhost for known inference ports, fingerprinting generic ports to avoid false positives."""
         found: List[LocalAIService] = []
-        for port, label, endpoint in KNOWN_LOCAL_LLM_PORTS:
-            if self._check_port(port):
-                is_app = any(app in label.lower() for app in self.approved_tools)
-                found.append(
-                    LocalAIService(
-                        service_type="port",
-                        name=label,
-                        details=f"Active listening port {port} on {endpoint}",
-                        risk="medium" if is_app else "high",
-                        is_approved=is_app,
-                    )
+        for port, label, endpoint, requires_fingerprint in KNOWN_LOCAL_LLM_PORTS:
+            if not self._check_port(port):
+                continue
+            if requires_fingerprint and not self._verify_ai_http_endpoint(port):
+                continue
+            is_app = any(app in label.lower() for app in self.approved_tools)
+            found.append(
+                LocalAIService(
+                    service_type="port",
+                    name=label,
+                    details=f"Active listening port {port} on {endpoint}",
+                    risk="medium" if is_app else "high",
+                    is_approved=is_app,
                 )
+            )
         return found
 
     def scan_binaries(self) -> List[LocalAIService]:

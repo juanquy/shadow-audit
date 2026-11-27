@@ -63,25 +63,33 @@ def create_intunewin_package(
     padded_data = _pad_pkcs7(unencrypted_data)
     ciphertext = encryptor.update(padded_data) + encryptor.finalize()
 
-    # Compute HMAC over IV + Ciphertext
+    # Official Microsoft IntuneWinAppUtil format:
+    # HMAC-SHA256 is computed over (IV + Ciphertext), and the encrypted content blob
+    # stored at IntuneWinPackage/Contents/IntunePackage.intunewin is (HMAC + IV + Ciphertext).
     mac = hmac.new(mac_key, iv + ciphertext, hashlib.sha256).digest()
+    encrypted_blob = mac + iv + ciphertext
 
-    # 3. Build Detection.xml Metadata Manifest
+    # 3. Build Microsoft Intune Detection.xml Metadata Manifest
     root_el = ET.Element("ApplicationInfo", {
+        "xmlns:xsd": "http://www.w3.org/2001/XMLSchema",
+        "xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
         "ToolVersion": "1.8.4.0",
-        "Name": app_name,
-        "Description": "ShadowAudit Endpoint AI & MCP Governance Agent",
-        "Author": "Virgee LLC",
     })
 
+    name_el = ET.SubElement(root_el, "Name")
+    name_el.text = app_name
+
     unenc_el = ET.SubElement(root_el, "UnencryptedContentSize")
-    unenc_el.text = str(total_uncompressed_size)
+    unenc_el.text = str(len(unencrypted_data))
 
     file_name_el = ET.SubElement(root_el, "FileName")
-    file_name_el.text = setup_file
+    file_name_el.text = "IntunePackage.intunewin"
+
+    setup_el = ET.SubElement(root_el, "SetupFile")
+    setup_el.text = setup_file
 
     enc_el = ET.SubElement(root_el, "EncryptionInfo")
-    
+
     enc_key_el = ET.SubElement(enc_el, "EncryptionKey")
     enc_key_el.text = base64.b64encode(aes_key).decode("ascii")
 
@@ -105,13 +113,11 @@ def create_intunewin_package(
 
     xml_bytes = ET.tostring(root_el, encoding="utf-8", xml_declaration=True)
 
-    # 4. Assemble final .intunewin outer ZIP file
+    # 4. Assemble final .intunewin outer ZIP file (official Microsoft IntuneWinPackage layout)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(output_path, "w", zipfile.ZIP_DEFLATED) as outer_zf:
-        # Encrypted payload goes under Contents/{setup_file}.intunewin (standard IntuneWinAppUtil layout)
-        outer_zf.writestr(f"Contents/{setup_file}.intunewin", ciphertext)
-        # Manifest goes under Metadata/Detection.xml
-        outer_zf.writestr("Metadata/Detection.xml", xml_bytes)
+    with zipfile.ZipFile(output_path, "w", zipfile.ZIP_STORED) as outer_zf:
+        outer_zf.writestr("IntuneWinPackage/Contents/IntunePackage.intunewin", encrypted_blob)
+        outer_zf.writestr("IntuneWinPackage/Metadata/Detection.xml", xml_bytes)
 
     return output_path
 

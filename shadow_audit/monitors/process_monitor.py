@@ -7,14 +7,47 @@ point so tests can exercise the matcher without a live process table.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 DEFAULT_STOPLIST = [
     "cursor", "chatgpt", "claude", "anthropic", "gemini", "perplexity",
     "bolt.new", "windsurf", "lovable",
 ]
+
+# Self-process signatures so ShadowAudit never flags its own scanner/server
+_SELF_PROCESS_MARKERS = ("shadow-audit", "shadow_audit")
+
+
+def _matches_process_keyword(line: str, keyword: str) -> bool:
+    """Match keyword against process name or tokenized arguments without false-positiving on unrelated paths."""
+    lowered = line.lower()
+    kw = keyword.lower().strip()
+    if not kw or kw not in lowered:
+        return False
+    # Exclude ShadowAudit's own binary/module execution
+    if any(marker in lowered for marker in _SELF_PROCESS_MARKERS):
+        return False
+    # Domain-like keywords (e.g. 'bolt.new') match anywhere with non-alnum boundaries
+    if "." in kw:
+        return re.search(rf"(?<![a-z0-9]){re.escape(kw)}(?![a-z0-9])", lowered) is not None
+    # Check executable basename and word-bounded tokens in command line
+    tokens = lowered.split()
+    for idx, tok in enumerate(tokens):
+        clean_tok = tok.strip("\"'")
+        base = Path(clean_tok).name
+        if idx == 0 and (kw == base or kw in base):
+            return True
+        # Match standalone word or app bundle / executable name, avoiding coincidental parent directory names
+        if re.search(rf"(?<![a-z0-9]){re.escape(kw)}(?![a-z0-9])", base):
+            return True
+        if idx > 0 and "/" not in clean_tok and "\\" not in clean_tok:
+            if re.search(rf"(?<![a-z0-9]){re.escape(kw)}(?![a-z0-9])", clean_tok):
+                return True
+    return False
 
 
 class ProcessMonitor:
@@ -34,9 +67,8 @@ class ProcessMonitor:
         findings: List[Dict[str, Any]] = []
         seen = set()
         for line in lines:
-            lowered = line.lower()
             for keyword in self.stoplist:
-                if keyword in lowered and keyword not in seen:
+                if keyword not in seen and _matches_process_keyword(line, keyword):
                     seen.add(keyword)
                     # Lookup policy metadata if available
                     risk = "medium"
