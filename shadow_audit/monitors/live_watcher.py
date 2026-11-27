@@ -12,9 +12,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from ..aibom import generate_aibom
 from ..alerts import AlertConfig, AlertEngine, _finding_key
 from ..policy import Policy, default_stoplist, load_inventory
-from ..reporting import build_results, write_json
+from ..reporting import build_results, upload_audit_drop, write_json
 from .extension_monitor import ExtensionAndEnvMonitor
 from .local_ai_monitor import LocalAIMonitor
 from .mcp_monitor import MCPMonitor
@@ -25,7 +26,7 @@ DASH_DIR = Path("dashboard")
 
 
 class LiveWatcher:
-    """Periodic scanner that fires alerts on new findings."""
+    """Periodic scanner that fires alerts on new findings and optionally reports to a Central Console."""
 
     def __init__(
         self,
@@ -33,11 +34,17 @@ class LiveWatcher:
         alert_config: Optional[AlertConfig] = None,
         output_dir: Optional[Path] = None,
         dashboard_dir: Optional[Path] = None,
+        console_url: Optional[str] = None,
+        console_token: Optional[str] = None,
+        write_dashboard: bool = True,
     ):
         self.interval = interval_seconds
         self.alert_engine = AlertEngine(alert_config or AlertConfig())
         self.output_dir = output_dir or OUT_DIR
         self.dashboard_dir = dashboard_dir or DASH_DIR
+        self.console_url = (console_url or "").strip().rstrip("/") or None
+        self.console_token = (console_token or "").strip()
+        self.write_dashboard = write_dashboard
         self.host = socket.gethostname()
         self._running = False
         # Track what we've already seen to detect *new* findings
@@ -46,31 +53,53 @@ class LiveWatcher:
     # -- Public API ----------------------------------------------------------
 
     def scan_once(self) -> Dict[str, Any]:
-        """Run a full multi-surface scan, save results, and fire alerts for *new* findings."""
+        """Run a full multi-surface scan, save results, fire alerts, and optionally push to console."""
         policy = Policy.load()
         inventory = load_inventory()
+        company = inventory.get("company", "Unnamed org")
         approved_names = [a.get("name", "") for a in policy.approved]
 
         proc_findings = ProcessMonitor(
             stoplist=default_stoplist(policy, inventory),
             policy=policy,
         ).scan()
-        _, mcp_findings = MCPMonitor(approved_servers=approved_names).scan()
-        _, local_findings = LocalAIMonitor(approved_tools=approved_names).scan()
-        _, ext_findings = ExtensionAndEnvMonitor(approved_extensions=approved_names).scan()
+        mcp_servers, mcp_findings = MCPMonitor(approved_servers=approved_names).scan()
+        local_services, local_findings = LocalAIMonitor(approved_tools=approved_names).scan()
+        extensions, ext_findings = ExtensionAndEnvMonitor(approved_extensions=approved_names).scan()
 
         all_findings = proc_findings + mcp_findings + local_findings + ext_findings
         results = build_results(
             all_findings,
-            company=inventory.get("company", "Unnamed org"),
+            company=company,
             host=self.host,
+        )
+        results["aibom"] = generate_aibom(
+            company=company,
+            host=self.host,
+            mcp_servers=mcp_servers,
+            local_services=local_services,
+            browser_extensions=extensions,
+            process_findings=proc_findings,
         )
 
         # Persist
         self.output_dir.mkdir(parents=True, exist_ok=True)
-        self.dashboard_dir.mkdir(parents=True, exist_ok=True)
         write_json(results, self.output_dir / "audit_results.json")
-        write_json(results, self.dashboard_dir / "audit_results.json")
+        if self.write_dashboard:
+            self.dashboard_dir.mkdir(parents=True, exist_ok=True)
+            write_json(results, self.dashboard_dir / "audit_results.json")
+
+        # Optional push to Central Console Appliance (/api/drop)
+        if self.console_url:
+            try:
+                status_code, _ = upload_audit_drop(
+                    self.console_url,
+                    results,
+                    token=self.console_token,
+                )
+                print(f"[watcher] Reported scan to {self.console_url}/api/drop (HTTP {status_code})", flush=True)
+            except Exception as exc:
+                print(f"[watcher] Console report failed (will retry next cycle): {exc}", flush=True)
 
         # Determine which findings are brand-new
         new_findings = []

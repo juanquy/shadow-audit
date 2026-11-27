@@ -52,6 +52,7 @@ hiddenimports = [
     'shadow_audit.monitors.local_ai_monitor',
     'shadow_audit.monitors.extension_monitor',
     'shadow_audit.monitors.live_watcher',
+    'shadow_audit.monitors.user_homes',
     'shadow_audit.triage',
     'shadow_audit.triage.consolidator',
     'shadow_audit.triage.engine',

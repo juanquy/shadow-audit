@@ -27,6 +27,7 @@ TARGET_MOUNT="${1:-/}"
 COMPUTER_NAME="${2:-localhost}"
 CURRENT_USER="${3:-root}"
 CONSOLE_URL="${4:-http://security-console.internal:8080}"
+CONSOLE_URL="${CONSOLE_URL%/}"
 CONSOLE_TOKEN="${5:-}"
 SCHEDULE_HOUR="${6:-9}"
 DOWNLOAD_BASE_URL="${7:-}"
@@ -48,8 +49,10 @@ echo "Scan Schedule: Daily at ${SCHEDULE_HOUR}:${SCHEDULE_MINUTE}"
 ARCH=$(uname -m)
 if [[ "${ARCH}" == "arm64" ]]; then
     EXPECTED_BIN_NAME="shadow-audit-darwin-arm64"
+    CONSOLE_BIN_PATH="arm64"
 else
     EXPECTED_BIN_NAME="shadow-audit-darwin-x86_64"
+    CONSOLE_BIN_PATH="x86_64"
 fi
 echo "Detected architecture: ${ARCH} (Target: ${EXPECTED_BIN_NAME})"
 
@@ -68,8 +71,12 @@ elif [[ -f "${SCRIPT_DIR}/shadow-audit" ]]; then
     SOURCE_BIN="${SCRIPT_DIR}/shadow-audit"
 elif [[ -n "${DOWNLOAD_BASE_URL}" ]]; then
     echo "Downloading ${EXPECTED_BIN_NAME} from ${DOWNLOAD_BASE_URL}..."
-    SOURCE_BIN="/tmp/${EXPECTED_BIN_NAME}"
-    curl -fsSL "${DOWNLOAD_BASE_URL}/${EXPECTED_BIN_NAME}" -o "${SOURCE_BIN}"
+    SOURCE_BIN="$(mktemp /tmp/shadow-audit-bin.XXXXXX)"
+    curl -fsSL --retry 3 --retry-delay 2 "${DOWNLOAD_BASE_URL%/}/${EXPECTED_BIN_NAME}" -o "${SOURCE_BIN}"
+elif [[ -n "${CONSOLE_URL}" ]]; then
+    echo "Downloading ${EXPECTED_BIN_NAME} from console (${CONSOLE_URL}/api/deploy/macos/${CONSOLE_BIN_PATH})..."
+    SOURCE_BIN="$(mktemp /tmp/shadow-audit-bin.XXXXXX)"
+    curl -fsSL --retry 3 --retry-delay 2 "${CONSOLE_URL}/api/deploy/macos/${CONSOLE_BIN_PATH}" -o "${SOURCE_BIN}"
 fi
 
 if [[ -n "${SOURCE_BIN}" && -f "${SOURCE_BIN}" ]]; then
@@ -99,14 +106,23 @@ CONSOLE_TOKEN="${CONSOLE_TOKEN}"
 
 # Upload results packet if console is configured
 if [[ -f "\${OUT_JSON}" && -n "\${CONSOLE}" ]]; then
+    CONSOLE="\${CONSOLE%/}"
     AUTH_HEADER=""
     if [[ -n "\${CONSOLE_TOKEN}" ]]; then
         AUTH_HEADER="Authorization: Bearer \${CONSOLE_TOKEN}"
     fi
-    curl -s -m 15 -X POST "\${CONSOLE}/api/drop" \
-         -H "Content-Type: application/json" \
-         \${AUTH_HEADER:+-H "\$AUTH_HEADER"} \
-         -d @"\${OUT_JSON}" >/dev/null 2>&1 || true
+    RESP_TMP="\$(mktemp /tmp/sa_drop_resp.XXXXXX)"
+    HTTP_CODE=\$(curl -sS --retry 3 --retry-delay 2 -m 15 -o "\${RESP_TMP}" -w "%{http_code}" \\
+         -X POST "\${CONSOLE}/api/drop" \\
+         -H "Content-Type: application/json" \\
+         \${AUTH_HEADER:+-H "\$AUTH_HEADER"} \\
+         -d @"\${OUT_JSON}") || HTTP_CODE="000"
+    if [[ "\${HTTP_CODE}" == "200" || "\${HTTP_CODE}" == "201" ]]; then
+        echo "[\$(date -u +%Y-%m-%dT%H:%M:%SZ)] Uploaded audit drop to \${CONSOLE}/api/drop (HTTP \${HTTP_CODE})" >> /var/log/shadow-audit.log
+    else
+        echo "[\$(date -u +%Y-%m-%dT%H:%M:%SZ)] ERROR uploading audit drop to \${CONSOLE}/api/drop (HTTP \${HTTP_CODE}): \$(cat "\${RESP_TMP}" 2>/dev/null)" >> /var/log/shadow-audit.log
+    fi
+    rm -f "\${RESP_TMP}"
 fi
 EOF
 

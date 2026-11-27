@@ -4,9 +4,12 @@ from __future__ import annotations
 import csv
 import json
 import socket
+import time
+import urllib.error
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 RISK_ORDER = {"high": 0, "medium": 1, "low": 2}
 
@@ -72,3 +75,58 @@ def render_report(results: Dict[str, Any]) -> str:
             f"    [{risk_of(f).upper():>6}] {f.get('tool', '?')}  ({f.get('evidence', '')})"
         )
     return "\n".join(lines)
+
+
+def upload_audit_drop(
+    console_url: str,
+    results: Dict[str, Any],
+    token: str = "",
+    timeout: int = 20,
+    retries: int = 3,
+    backoff_seconds: float = 0.5,
+) -> Tuple[int, Dict[str, Any]]:
+    """POST an audit packet to `<console_url>/api/drop` with retries on transient errors.
+
+    Retries network errors (`URLError`) and 5xx responses with exponential backoff.
+    4xx authentication/validation errors fail immediately without pointless retries.
+    """
+    base = console_url.strip().rstrip("/")
+    if not base:
+        raise ValueError("console_url must not be empty")
+    drop_endpoint = f"{base}/api/drop"
+    payload_bytes = json.dumps(results, default=str).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "User-Agent": "ShadowAudit-Agent/2.0",
+    }
+    clean_token = (token or "").strip()
+    if clean_token:
+        headers["Authorization"] = f"Bearer {clean_token}"
+
+    attempts = max(1, int(retries))
+    last_exc: Optional[Exception] = None
+    for attempt in range(1, attempts + 1):
+        req = urllib.request.Request(drop_endpoint, data=payload_bytes, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read().decode("utf-8", errors="replace")
+                try:
+                    parsed = json.loads(raw) if raw else {}
+                except Exception:
+                    parsed = {"raw": raw}
+                return resp.status, parsed if isinstance(parsed, dict) else {"data": parsed}
+        except urllib.error.HTTPError as exc:
+            # Do not retry 4xx client/auth errors
+            if exc.code < 500 or attempt == attempts:
+                raise
+            last_exc = exc
+        except Exception as exc:
+            if attempt == attempts:
+                raise
+            last_exc = exc
+        if backoff_seconds > 0:
+            time.sleep(backoff_seconds * (2 ** (attempt - 1)))
+
+    if last_exc:
+        raise last_exc
+    raise RuntimeError(f"Failed to upload audit drop to {drop_endpoint}")

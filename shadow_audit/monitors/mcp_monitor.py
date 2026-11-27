@@ -17,6 +17,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from .user_homes import discover_user_homes
+
 # Regex patterns for high entropy / likely plaintext secrets in configs
 SECRET_PATTERNS = [
     re.compile(r"(sk-[a-zA-Z0-9_\-]{20,})", re.IGNORECASE),  # OpenAI / generic
@@ -115,19 +117,19 @@ class MCPMonitor:
         self.approved_servers = [s.lower() for s in (approved_servers or [])]
 
     def candidate_config_paths(self) -> List[tuple[str, Path]]:
-        """Return list of (client_name, path) across standard OS locations and current workspace."""
-        home = Path.home()
+        """Return list of (client_name, path) across OS user homes and current workspace."""
         candidates: List[tuple[str, Path]] = []
 
-        # Cursor
-        candidates.append(("Cursor", home / ".cursor" / "mcp.json"))
+        for home in discover_user_homes():
+            # Cursor
+            candidates.append(("Cursor", home / ".cursor" / "mcp.json"))
+            # Windsurf
+            candidates.append(("Windsurf", home / ".codeium" / "windsurf" / "mcp_config.json"))
+            # Claude Desktop (macOS, Linux, Windows Roaming AppData)
+            candidates.append(("Claude Desktop", home / "Library" / "Application Support" / "Claude" / "claude_desktop_config.json"))
+            candidates.append(("Claude Desktop", home / ".config" / "Claude" / "claude_desktop_config.json"))
+            candidates.append(("Claude Desktop", home / "AppData" / "Roaming" / "Claude" / "claude_desktop_config.json"))
 
-        # Windsurf
-        candidates.append(("Windsurf", home / ".codeium" / "windsurf" / "mcp_config.json"))
-
-        # Claude Desktop (macOS, Linux, Windows)
-        candidates.append(("Claude Desktop", home / "Library" / "Application Support" / "Claude" / "claude_desktop_config.json"))
-        candidates.append(("Claude Desktop", home / ".config" / "Claude" / "claude_desktop_config.json"))
         appdata = os.environ.get("APPDATA")
         if appdata:
             candidates.append(("Claude Desktop", Path(appdata) / "Claude" / "claude_desktop_config.json"))
@@ -136,7 +138,18 @@ class MCPMonitor:
         candidates.append(("Workspace", self.workspace_root / ".mcp.json"))
         candidates.append(("Workspace", self.workspace_root / ".vscode" / "mcp.json"))
 
-        return [(client, p) for client, p in candidates if p.exists() and p.is_file()]
+        deduped: List[tuple[str, Path]] = []
+        seen: set[Path] = set()
+        for client, p in candidates:
+            try:
+                if p.exists() and p.is_file():
+                    resolved = p.resolve()
+                    if resolved not in seen:
+                        seen.add(resolved)
+                        deduped.append((client, p))
+            except OSError:
+                continue
+        return deduped
 
     def parse_config(self, client: str, path: Path) -> List[MCPServerEntry]:
         """Parse MCP server definitions from a given JSON config."""

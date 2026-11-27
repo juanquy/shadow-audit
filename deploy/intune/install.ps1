@@ -15,6 +15,7 @@ param (
 )
 
 $ErrorActionPreference = "Stop"
+$ConsoleUrl = $ConsoleUrl.TrimEnd("/")
 
 Write-Output "=== Installing ShadowAudit Endpoint Governance Agent ==="
 
@@ -26,54 +27,89 @@ if (-not (Test-Path $DataDir)) {
     New-Item -ItemType Directory -Path $DataDir -Force | Out-Null
 }
 
-# 2. Locate payload binary in installer package folder
-$PSScriptRootFolder = Split-Path -Parent $MyInvocation.MyCommand.Path
-$SourceExe = Join-Path $PSScriptRootFolder "shadow-audit-windows-x64.exe"
-if (-not (Test-Path $SourceExe)) {
-    $SourceExe = Join-Path $PSScriptRootFolder "shadow-audit.exe"
+# 2. Locate payload binary beside script (Intune package) or download from Console (irm | iex)
+$TargetExe = Join-Path $InstallDir "shadow-audit.exe"
+$PSScriptRootFolder = ""
+if ($MyInvocation.MyCommand -and $MyInvocation.MyCommand.Path) {
+    $PSScriptRootFolder = Split-Path -Parent $MyInvocation.MyCommand.Path
 }
 
-if (-not (Test-Path $SourceExe)) {
-    Write-Error "Source executable 'shadow-audit-windows-x64.exe' not found in package directory."
+$SourceExe = ""
+if ($PSScriptRootFolder) {
+    $Cand1 = Join-Path $PSScriptRootFolder "shadow-audit-windows-x64.exe"
+    $Cand2 = Join-Path $PSScriptRootFolder "shadow-audit.exe"
+    if (Test-Path $Cand1) { $SourceExe = $Cand1 }
+    elseif (Test-Path $Cand2) { $SourceExe = $Cand2 }
+}
+
+if ($SourceExe) {
+    Copy-Item -Path $SourceExe -Destination $TargetExe -Force
+    Write-Output "Copied bundled executable to $TargetExe"
+} elseif ($ConsoleUrl) {
+    $DownloadUrl = "$ConsoleUrl/api/deploy/windows/exe"
+    Write-Output "Downloading executable from $DownloadUrl..."
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
+    Invoke-WebRequest -Uri $DownloadUrl -OutFile $TargetExe -UseBasicParsing -TimeoutSec 60
+    if (-not (Test-Path $TargetExe) -or ((Get-Item $TargetExe).Length -lt 1024)) {
+        Write-Error "Downloaded executable from $DownloadUrl appears invalid or empty."
+        exit 1
+    }
+    Write-Output "Downloaded executable to $TargetExe"
+} else {
+    Write-Error "Source executable 'shadow-audit-windows-x64.exe' not found and no ConsoleUrl provided."
     exit 1
 }
 
-$TargetExe = Join-Path $InstallDir "shadow-audit.exe"
-Copy-Item -Path $SourceExe -Destination $TargetExe -Force
-Write-Output "Copied executable to $TargetExe"
-
-# 3. Create execution wrapper script
+# 3. Create execution wrapper script with retries & upload logging
 $RunnerScript = Join-Path $InstallDir "run_audit.ps1"
 $RunnerContent = @"
-`$ErrorActionPreference = "SilentlyContinue"
+`$ErrorActionPreference = "Continue"
 `$Exe = "$TargetExe"
 `$OutJson = "$DataDir\audit_results.json"
-`$Console = "$ConsoleUrl"
+`$LogFile = "$DataDir\agent.log"
+`$Console = "$ConsoleUrl".TrimEnd("/")
 `$Token = "$ConsoleToken"
 
-# Run passive read-only scan (0.34s)
+function Write-AgentLog([string]`$Msg) {
+    `$Ts = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+    Add-Content -Path `$LogFile -Value "[`$Ts] `$Msg" -ErrorAction SilentlyContinue
+}
+
+# Run passive read-only scan
 & `$Exe audit --output-file "`$OutJson"
 
-# Upload results packet to central consolidation appliance
-if (Test-Path `$OutJson) {
-    try {
-        `$Body = Get-Content -Path `$OutJson -Raw -Encoding UTF8
-        `$Headers = @{ "Content-Type" = "application/json" }
-        if (`$Token) {
-            `$Headers["Authorization"] = "Bearer `$Token"
+# Upload results packet to central consolidation appliance with retries
+if ((Test-Path `$OutJson) -and `$Console) {
+    `$Body = Get-Content -Path `$OutJson -Raw -Encoding UTF8
+    `$Headers = @{ "Content-Type" = "application/json" }
+    if (`$Token) {
+        `$Headers["Authorization"] = "Bearer `$Token"
+    }
+    `$Uploaded = `$false
+    for (`$Attempt = 1; `$Attempt -le 3; `$Attempt++) {
+        try {
+            Invoke-RestMethod -Uri "`$Console/api/drop" -Method Post -Body `$Body -Headers `$Headers -TimeoutSec 15 | Out-Null
+            Write-AgentLog "Upload succeeded to `$Console/api/drop (attempt `$Attempt)"
+            `$Uploaded = `$true
+            break
+        } catch {
+            Write-AgentLog "Upload attempt `$Attempt failed to `$Console/api/drop: `$(`$_.Exception.Message)"
+            if (`$Attempt -lt 3) { Start-Sleep -Seconds (`$Attempt * 2) }
         }
-        Invoke-RestMethod -Uri "`$Console/api/drop" -Method Post -Body `$Body -Headers `$Headers -TimeoutSec 15 | Out-Null
-    } catch {
-        # Silent failure on offline laptops
+    }
+    if (-not `$Uploaded) {
+        Write-AgentLog "All upload attempts failed; local report preserved at `$OutJson"
     }
 }
 "@
 Set-Content -Path $RunnerScript -Value $RunnerContent -Encoding UTF8 -Force
 
 # 4. Copy uninstall script into place
-$SourceUninstall = Join-Path $PSScriptRootFolder "uninstall.ps1"
-if (Test-Path $SourceUninstall) {
-    Copy-Item -Path $SourceUninstall -Destination (Join-Path $InstallDir "uninstall.ps1") -Force
+if ($PSScriptRootFolder) {
+    $SourceUninstall = Join-Path $PSScriptRootFolder "uninstall.ps1"
+    if (Test-Path $SourceUninstall) {
+        Copy-Item -Path $SourceUninstall -Destination (Join-Path $InstallDir "uninstall.ps1") -Force
+    }
 }
 
 # 5. Create Daily Windows Scheduled Task (Runs at 9:00 AM daily)

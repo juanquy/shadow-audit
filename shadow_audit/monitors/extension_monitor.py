@@ -13,6 +13,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from .user_homes import discover_user_homes
+
 # Known AI browser extension IDs (Chrome Web Store)
 KNOWN_AI_EXTENSIONS: Dict[str, str] = {
     "kldepnlclodngpbeojjdmogeffhdbfde": "Monica - Your AI Copilot",
@@ -51,21 +53,25 @@ class ExtensionAndEnvMonitor:
         self.approved_extensions = [e.lower() for e in (approved_extensions or [])]
 
     def _get_extension_dirs(self) -> List[tuple[str, Path]]:
-        """Return candidate Chromium-family extension directories across ALL browser profiles (Default, Profile 1, ...)."""
-        home = Path.home()
-        browser_roots: List[tuple[str, Path]] = [
+        """Return candidate Chromium-family extension directories across ALL user homes & browser profiles."""
+        browser_roots: List[tuple[str, Path]] = []
+        for home in discover_user_homes():
             # Linux
-            ("Google Chrome", home / ".config" / "google-chrome"),
-            ("Chromium", home / ".config" / "chromium"),
-            ("Brave", home / ".config" / "BraveSoftware" / "Brave-Browser"),
-            ("Microsoft Edge", home / ".config" / "microsoft-edge"),
+            browser_roots.append(("Google Chrome", home / ".config" / "google-chrome"))
+            browser_roots.append(("Chromium", home / ".config" / "chromium"))
+            browser_roots.append(("Brave", home / ".config" / "BraveSoftware" / "Brave-Browser"))
+            browser_roots.append(("Microsoft Edge", home / ".config" / "microsoft-edge"))
             # macOS
-            ("Google Chrome", home / "Library" / "Application Support" / "Google" / "Chrome"),
-            ("Brave", home / "Library" / "Application Support" / "BraveSoftware" / "Brave-Browser"),
-            ("Microsoft Edge", home / "Library" / "Application Support" / "Microsoft Edge"),
-        ]
+            browser_roots.append(("Google Chrome", home / "Library" / "Application Support" / "Google" / "Chrome"))
+            browser_roots.append(("Brave", home / "Library" / "Application Support" / "BraveSoftware" / "Brave-Browser"))
+            browser_roots.append(("Microsoft Edge", home / "Library" / "Application Support" / "Microsoft Edge"))
+            # Windows per-user LocalAppData (supports SYSTEM elevated scans across C:\Users\*)
+            win_lap = home / "AppData" / "Local"
+            browser_roots.append(("Google Chrome", win_lap / "Google" / "Chrome" / "User Data"))
+            browser_roots.append(("Microsoft Edge", win_lap / "Microsoft" / "Edge" / "User Data"))
+            browser_roots.append(("Brave", win_lap / "BraveSoftware" / "Brave-Browser" / "User Data"))
 
-        # Windows
+        # Current process LOCALAPPDATA fallback (custom Windows profile paths)
         localappdata = os.environ.get("LOCALAPPDATA")
         if localappdata:
             lap = Path(localappdata)
@@ -84,27 +90,30 @@ class ExtensionAndEnvMonitor:
                         continue
                     if profile_dir.name == "Default" or profile_dir.name.startswith("Profile "):
                         ext_dir = profile_dir / "Extensions"
-                        if ext_dir.exists() and ext_dir.is_dir() and ext_dir not in seen:
-                            seen.add(ext_dir)
-                            label = f"{browser} ({profile_dir.name})" if profile_dir.name != "Default" else browser
-                            results.append((label, ext_dir))
+                        if ext_dir.exists() and ext_dir.is_dir():
+                            resolved = ext_dir.resolve()
+                            if resolved not in seen:
+                                seen.add(resolved)
+                                label = f"{browser} ({profile_dir.name})" if profile_dir.name != "Default" else browser
+                                results.append((label, ext_dir))
             except OSError:
                 continue
 
         return results
 
     def _get_firefox_extension_files(self) -> List[Path]:
-        """Return Firefox extensions.json files across all user profiles (Linux, macOS, Windows)."""
-        home = Path.home()
-        roots = [
-            home / ".mozilla" / "firefox",
-            home / "Library" / "Application Support" / "Firefox" / "Profiles",
-        ]
+        """Return Firefox extensions.json files across all user homes & profiles (Linux, macOS, Windows)."""
+        roots: List[Path] = []
+        for home in discover_user_homes():
+            roots.append(home / ".mozilla" / "firefox")
+            roots.append(home / "Library" / "Application Support" / "Firefox" / "Profiles")
+            roots.append(home / "AppData" / "Roaming" / "Mozilla" / "Firefox" / "Profiles")
         appdata = os.environ.get("APPDATA")
         if appdata:
             roots.append(Path(appdata) / "Mozilla" / "Firefox" / "Profiles")
 
         files: List[Path] = []
+        seen: set[Path] = set()
         for root in roots:
             if not (root.exists() and root.is_dir()):
                 continue
@@ -112,7 +121,10 @@ class ExtensionAndEnvMonitor:
                 for prof in sorted(root.iterdir()):
                     ext_json = prof / "extensions.json"
                     if ext_json.exists() and ext_json.is_file():
-                        files.append(ext_json)
+                        resolved = ext_json.resolve()
+                        if resolved not in seen:
+                            seen.add(resolved)
+                            files.append(ext_json)
             except OSError:
                 continue
         return files

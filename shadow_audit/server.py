@@ -13,6 +13,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import secrets
 import sys
 from http import HTTPStatus
@@ -234,9 +235,12 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
 
         try:
             raw = self.rfile.read(content_length)
-            return json.loads(raw.decode("utf-8")), None
+            parsed = json.loads(raw.decode("utf-8"))
         except Exception as e:
             return None, f"Malformed JSON: {e}"
+        if not isinstance(parsed, dict):
+            return None, "JSON body must be an object"
+        return parsed, None
 
     def _send_file_download(self, data: bytes, filename: str, content_type: str = "application/octet-stream") -> None:
         self.send_response(HTTPStatus.OK)
@@ -298,7 +302,7 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
     def do_GET(self) -> None:
         """Handles web dashboard requests and REST API queries."""
         parsed_url = urlparse(self.path)
-        path = parsed_url.path
+        path = re.sub(r"/+", "/", parsed_url.path)
 
         if path in ("/", "/index.html"):
             index_path = DASHBOARD_DIR / "index.html"
@@ -601,9 +605,18 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
             script = f"""#!/bin/sh
 set -e
 CONSOLE_URL="{base_url}"
+CONSOLE_URL="${{CONSOLE_URL%/}}"
 CONSOLE_TOKEN="{ingest_token}"
 echo "=== ShadowAudit Workstation Agent Quick-Enroll ==="
 echo "Target Console: $CONSOLE_URL"
+
+TMP_BIN=""
+OUT_FILE=$(mktemp /tmp/shadow-audit-report.XXXXXX.json 2>/dev/null || echo "/tmp/audit_report_$$.json")
+cleanup() {{
+    rm -f "$OUT_FILE"
+    if [ -n "$TMP_BIN" ]; then rm -f "$TMP_BIN"; fi
+}}
+trap cleanup EXIT
 
 # Detect executable or pull pre-compiled binary for macOS / Linux
 if command -v shadow-audit >/dev/null 2>&1; then
@@ -618,36 +631,45 @@ else
     ARCH=$(uname -m)
     if [ "$OS_NAME" = "Darwin" ]; then
         if [ "$ARCH" = "arm64" ] || [ "$ARCH" = "aarch64" ]; then
-            BIN_NAME="shadow-audit-darwin-arm64"
+            BIN_URL="$CONSOLE_URL/api/deploy/macos/arm64"
         else
-            BIN_NAME="shadow-audit-darwin-x86_64"
+            BIN_URL="$CONSOLE_URL/api/deploy/macos/x86_64"
         fi
     else
-        BIN_NAME="shadow-audit-linux-x86_64"
+        BIN_URL="$CONSOLE_URL/api/deploy/linux/binary"
     fi
-    curl -fsSL "$CONSOLE_URL/dist/$BIN_NAME" -o /tmp/shadow-audit || true
-    if [ -f /tmp/shadow-audit ]; then
-        chmod +x /tmp/shadow-audit
-        CMD="/tmp/shadow-audit"
-    else
-        echo "[ERROR] Could not find or download shadow-audit binary ($BIN_NAME)." >&2
+    TMP_BIN=$(mktemp /tmp/shadow-audit-bin.XXXXXX 2>/dev/null || echo "/tmp/shadow-audit-$$")
+    if ! curl -fsSL --retry 3 --retry-delay 2 "$BIN_URL" -o "$TMP_BIN" || [ ! -s "$TMP_BIN" ]; then
+        echo "[ERROR] Could not download shadow-audit binary from $BIN_URL." >&2
         exit 1
     fi
+    chmod +x "$TMP_BIN"
+    CMD="$TMP_BIN"
 fi
 
 # Run baseline audit and drop to central console
-OUT_FILE="/tmp/audit_report_$$.json"
 echo "Running passive read-only audit..."
-$CMD audit --output-file "$OUT_FILE"
+"$CMD" audit --output-file "$OUT_FILE"
 
-if [ -f "$OUT_FILE" ]; then
-    echo "Uploading report packet to console ($CONSOLE_URL/api/drop)..."
-    curl -s -m 15 -X POST "$CONSOLE_URL/api/drop" \\
-         -H "Content-Type: application/json" \\
-         -H "Authorization: Bearer $CONSOLE_TOKEN" \\
-         -d @"$OUT_FILE" >/dev/null 2>&1 || true
-    rm -f "$OUT_FILE"
-    echo "Enrollment scan successfully transmitted to console!"
+if [ ! -s "$OUT_FILE" ]; then
+    echo "[ERROR] Audit completed without generating report packet ($OUT_FILE)." >&2
+    exit 1
+fi
+
+echo "Uploading report packet to console ($CONSOLE_URL/api/drop)..."
+HTTP_CODE=$(curl -sS --retry 3 --retry-delay 2 -m 15 -o /tmp/sa_drop_resp_$$.txt -w "%{{http_code}}" \\
+     -X POST "$CONSOLE_URL/api/drop" \\
+     -H "Content-Type: application/json" \\
+     -H "Authorization: Bearer $CONSOLE_TOKEN" \\
+     -d @"$OUT_FILE") || HTTP_CODE="000"
+RESP_BODY=$(cat /tmp/sa_drop_resp_$$.txt 2>/dev/null || true)
+rm -f /tmp/sa_drop_resp_$$.txt
+
+if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "201" ]; then
+    echo "Enrollment scan successfully transmitted to console (HTTP $HTTP_CODE)!"
+else
+    echo "[ERROR] Failed to upload audit drop to $CONSOLE_URL/api/drop (HTTP $HTTP_CODE): $RESP_BODY" >&2
+    exit 1
 fi
 """
             self._send_text_download(script, "install.sh", "text/x-sh; charset=utf-8")
@@ -685,7 +707,7 @@ fi
     def do_POST(self) -> None:
         """Handles workstation audit packet drops and admin triggers."""
         parsed_url = urlparse(self.path)
-        path = parsed_url.path
+        path = re.sub(r"/+", "/", parsed_url.path)
 
         # 1. Workstation Drop Ingestion: POST /api/drop (Accepts ingest_token or admin console_token)
         if path in ("/api/drop", "/api/v1/audits/drop"):
@@ -760,6 +782,23 @@ fi
             cert_json.write_text(json.dumps(fleet_data, indent=2), encoding="utf-8")
             (DASHBOARD_DIR / "audit_results.json").write_text(json.dumps(fleet_data, indent=2), encoding="utf-8")
             (DASHBOARD_DIR / "ai_bom.json").write_text(json.dumps(fleet_data["aibom"], indent=2), encoding="utf-8")
+            # Keep dashboard/iso42001_evidence.json synchronized with the consolidated fleet certificate
+            fleet_att = fleet_data["fleet_attestation"]
+            fleet_evidence_view = {
+                "attestation": {
+                    "company": fleet_att["company"],
+                    "audited_host": f"Fleet ({fleet_att['hosts_count']} hosts)",
+                    "generated_at": fleet_att["generated_at"],
+                    "status": fleet_att["status"],
+                    "seal_version": fleet_att.get("seal_version", 2),
+                    "sha256_evidence_seal": fleet_att["sha256_fleet_seal"],
+                    "hosts_count": fleet_att["hosts_count"],
+                },
+                "findings": fleet_data["findings"],
+            }
+            (DASHBOARD_DIR / "iso42001_evidence.json").write_text(
+                json.dumps(fleet_evidence_view, indent=2), encoding="utf-8"
+            )
 
             queue_json = OUTPUT_DIR / "analyst_queue.json"
             if queue_json.exists():
@@ -1052,20 +1091,20 @@ def run_server(
     httpd.console_token = console_token
     httpd.ingest_token = ingest_token
     
-    print("==================================================================")
-    print("  🛡️  ShadowAudit Central Governance & AXIOM Appliance Server")
-    print(f"  • Console Web UI:      http://{host}:{port}/")
-    print(f"  • Workstation Drop:    POST http://{host}:{port}/api/drop")
-    print(f"  • Ingest Directory:    {AUDIT_DROPS_DIR.resolve()}")
+    print("==================================================================", flush=True)
+    print("  🛡️  ShadowAudit Central Governance & AXIOM Appliance Server", flush=True)
+    print(f"  • Console Web UI:      http://{host}:{port}/", flush=True)
+    print(f"  • Workstation Drop:    POST http://{host}:{port}/api/drop", flush=True)
+    print(f"  • Ingest Directory:    {AUDIT_DROPS_DIR.resolve()}", flush=True)
     if init_email and init_pwd:
-        print(f"  • Initial Super Admin: {init_email}")
-        print(f"  • Initial Password:    {init_pwd}")
-    print(f"  • Master Service Key:  {console_token}")
-    print(f"  • Agent Drop Token:    {ingest_token}")
-    print("  • Access Security:     Multi-Admin / Passwords / MFA Active")
-    print("  • Air-Gapped Mode:     100% Offline (Zero Data Egress)")
-    print("==================================================================")
-    print("Press Ctrl+C to stop server.\n")
+        print(f"  • Initial Super Admin: {init_email}", flush=True)
+        print(f"  • Initial Password:    {init_pwd}", flush=True)
+    print(f"  • Master Service Key:  {console_token}", flush=True)
+    print(f"  • Agent Drop Token:    {ingest_token}", flush=True)
+    print("  • Access Security:     Multi-Admin / Passwords / MFA Active", flush=True)
+    print("  • Air-Gapped Mode:     100% Offline (Zero Data Egress)", flush=True)
+    print("==================================================================", flush=True)
+    print("Press Ctrl+C to stop server.\n", flush=True)
 
     try:
         httpd.serve_forever()

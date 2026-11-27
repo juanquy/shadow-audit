@@ -37,7 +37,7 @@ from .disposition import (
     DispositionStore,
     finding_fingerprint,
 )
-from .reporting import build_results, render_report, write_csv, write_json
+from .reporting import build_results, render_report, upload_audit_drop, write_csv, write_json
 
 OUT_DIR = Path("audit_output")
 DASH_DIR = Path("dashboard")
@@ -108,42 +108,71 @@ def cmd_audit(args: argparse.Namespace) -> None:
     inventory = load_inventory()
     results, aibom_data, compliance_data = execute_full_audit(policy, inventory)
 
-    out_dir = Path(args.out_dir) if getattr(args, "out_dir", None) else OUT_DIR
-    out_dir.mkdir(parents=True, exist_ok=True)
-    DASH_DIR.mkdir(parents=True, exist_ok=True)
+    output_file_arg = getattr(args, "output_file", None)
+    out_dir_arg = getattr(args, "out_dir", None)
 
-    # Write core audit files
-    target_json = Path(args.output_file) if getattr(args, "output_file", None) else (out_dir / "audit_results.json")
-    target_json.parent.mkdir(parents=True, exist_ok=True)
-    json_path = write_json(results, target_json)
-    if target_json != (out_dir / "audit_results.json"):
-        write_json(results, out_dir / "audit_results.json")
-    csv_path = write_csv(results, out_dir / "audit_results.csv")
-    write_json(results, DASH_DIR / "audit_results.json")
+    # When invoked by MDM/scheduled agents with `--output-file` (and no explicit `--out-dir`),
+    # write ONLY the requested packet file so read-only working directories (e.g. macOS LaunchDaemon `/`)
+    # never fail with PermissionError and CWD is never polluted with ./audit_output or ./dashboard.
+    if output_file_arg and not out_dir_arg:
+        target_json = Path(output_file_arg)
+        target_json.parent.mkdir(parents=True, exist_ok=True)
+        json_path = write_json(results, target_json)
+        s = results["summary"]
+        att = compliance_data["attestation"]
+        print(f"=== ShadowAudit Multi-Surface Audit Finished ===")
+        print(f"Host: {att['audited_host']} | Organization: {att['company']}")
+        print(f"Posture: {att['status']}")
+        print(f"Findings: {s['total_findings']} (high={s['high']}, medium={s['medium']}, low={s['low']})")
+        print(f"Report written -> {json_path}")
+    else:
+        out_dir = Path(out_dir_arg) if out_dir_arg else OUT_DIR
+        out_dir.mkdir(parents=True, exist_ok=True)
+        DASH_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Write AI-BOM and Compliance artifacts
-    aibom_path = write_json(aibom_data, out_dir / "ai_bom.json")
-    write_json(aibom_data, DASH_DIR / "ai_bom.json")
+        # Write core audit files
+        target_json = Path(output_file_arg) if output_file_arg else (out_dir / "audit_results.json")
+        target_json.parent.mkdir(parents=True, exist_ok=True)
+        json_path = write_json(results, target_json)
+        if target_json != (out_dir / "audit_results.json"):
+            write_json(results, out_dir / "audit_results.json")
+        csv_path = write_csv(results, out_dir / "audit_results.csv")
+        write_json(results, DASH_DIR / "audit_results.json")
 
-    comp_json = write_json(compliance_data, out_dir / "iso42001_evidence.json")
-    write_json(compliance_data, DASH_DIR / "iso42001_evidence.json")
-    comp_md_path = out_dir / "iso42001_evidence.md"
-    comp_md_path.write_text(render_compliance_markdown(compliance_data), encoding="utf-8")
+        # Write AI-BOM and Compliance artifacts
+        aibom_path = write_json(aibom_data, out_dir / "ai_bom.json")
+        write_json(aibom_data, DASH_DIR / "ai_bom.json")
 
-    s = results["summary"]
-    att = compliance_data["attestation"]
-    print(f"=== ShadowAudit Multi-Surface Audit Finished ===")
-    print(f"Host: {att['audited_host']} | Organization: {att['company']}")
-    print(f"Posture: {att['status']}")
-    print(f"Findings: {s['total_findings']} (high={s['high']}, medium={s['medium']}, low={s['low']})")
-    print(f"AI-BOM Components Identified: {len(aibom_data.get('components', []))}")
-    print(f"Cryptographic Evidence Seal (SHA-256): {att['sha256_evidence_seal']}")
-    print(f"\nArtifacts generated:")
-    print(f"  - {json_path}")
-    print(f"  - {csv_path}")
-    print(f"  - {aibom_path}")
-    print(f"  - {comp_json}")
-    print(f"  - {comp_md_path}")
+        comp_json = write_json(compliance_data, out_dir / "iso42001_evidence.json")
+        write_json(compliance_data, DASH_DIR / "iso42001_evidence.json")
+        comp_md_path = out_dir / "iso42001_evidence.md"
+        comp_md_path.write_text(render_compliance_markdown(compliance_data), encoding="utf-8")
+
+        s = results["summary"]
+        att = compliance_data["attestation"]
+        print(f"=== ShadowAudit Multi-Surface Audit Finished ===")
+        print(f"Host: {att['audited_host']} | Organization: {att['company']}")
+        print(f"Posture: {att['status']}")
+        print(f"Findings: {s['total_findings']} (high={s['high']}, medium={s['medium']}, low={s['low']})")
+        print(f"AI-BOM Components Identified: {len(aibom_data.get('components', []))}")
+        print(f"Cryptographic Evidence Seal (SHA-256): {att['sha256_evidence_seal']}")
+        print(f"\nArtifacts generated:")
+        print(f"  - {json_path}")
+        print(f"  - {csv_path}")
+        print(f"  - {aibom_path}")
+        print(f"  - {comp_json}")
+        print(f"  - {comp_md_path}")
+
+    # Optional direct upload to central console
+    console_url = (getattr(args, "console_url", None) or "").strip()
+    if console_url:
+        token = (getattr(args, "token", None) or "").strip()
+        try:
+            status_code, parsed = upload_audit_drop(console_url, results, token=token)
+            print(f"✓ Audit drop uploaded to {console_url.rstrip('/')}/api/drop (HTTP {status_code}, host={parsed.get('host', results.get('host'))})")
+        except Exception as exc:
+            print(f"Error uploading audit drop to {console_url}: {exc}", file=sys.stderr)
+            sys.exit(1)
 
     if getattr(args, "open_dashboard", False):
         dash_index = (DASH_DIR / "index.html").resolve()
@@ -158,7 +187,6 @@ def cmd_audit(args: argparse.Namespace) -> None:
 def cmd_install_agent(args: argparse.Namespace) -> None:
     """Run an immediate endpoint audit and enroll/upload directly to a Central Console (no MDM required)."""
     import urllib.error
-    import urllib.request
 
     console_url = (getattr(args, "console_url", "") or "").strip().rstrip("/")
     token = (getattr(args, "token", "") or "").strip()
@@ -182,25 +210,11 @@ def cmd_install_agent(args: argparse.Namespace) -> None:
     write_json(compliance_data, out_dir / "iso42001_evidence.json")
 
     drop_endpoint = f"{console_url}/api/drop"
-    payload_bytes = json.dumps(results).encode("utf-8")
-    headers = {
-        "Content-Type": "application/json",
-        "User-Agent": "ShadowAudit-Standalone-Agent/2.0",
-    }
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-
-    req = urllib.request.Request(drop_endpoint, data=payload_bytes, headers=headers, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            resp_body = resp.read().decode("utf-8", errors="replace")
-            print(f"✓ Baseline audit transmitted to {drop_endpoint} (HTTP {resp.status})")
-            try:
-                parsed = json.loads(resp_body)
-                print(f"  Host Enrolled:     {parsed.get('host', results.get('host'))}")
-                print(f"  Findings Recorded: {parsed.get('findings_recorded', len(results.get('findings', [])))}")
-            except Exception:
-                pass
+        status_code, parsed = upload_audit_drop(console_url, results, token=token)
+        print(f"✓ Baseline audit transmitted to {drop_endpoint} (HTTP {status_code})")
+        print(f"  Host Enrolled:     {parsed.get('host', results.get('host'))}")
+        print(f"  Findings Recorded: {parsed.get('findings_recorded', len(results.get('findings', [])))}")
     except urllib.error.HTTPError as e:
         err_msg = e.read().decode("utf-8", errors="replace")
         print(f"Error transmitting audit drop to {drop_endpoint}: HTTP {e.code} - {err_msg}", file=sys.stderr)
@@ -209,6 +223,21 @@ def cmd_install_agent(args: argparse.Namespace) -> None:
         print(f"Error connecting to console at {drop_endpoint}: {e}", file=sys.stderr)
         print(f"Local audit artifacts were still saved to: {json_path}", file=sys.stderr)
         sys.exit(1)
+
+    if getattr(args, "watch", False):
+        from .alerts import AlertConfig
+        from .monitors.live_watcher import LiveWatcher
+
+        interval = getattr(args, "interval", 300)
+        watcher = LiveWatcher(
+            interval_seconds=interval,
+            alert_config=AlertConfig.load(None),
+            output_dir=out_dir,
+            console_url=console_url,
+            console_token=token,
+            write_dashboard=False,
+        )
+        watcher.run_forever()
 
 
 def cmd_aibom(args: argparse.Namespace) -> None:
@@ -285,6 +314,8 @@ def cmd_watch(args: argparse.Namespace) -> None:
     watcher = LiveWatcher(
         interval_seconds=args.interval,
         alert_config=alert_cfg,
+        console_url=getattr(args, "console_url", None),
+        console_token=getattr(args, "token", None),
     )
     if args.once:
         results = watcher.scan_once()
@@ -632,6 +663,8 @@ def build_parser() -> argparse.ArgumentParser:
     a = sub.add_parser("audit", help="Run multi-surface endpoint audit (Processes, MCP, Local LLMs, Extensions)")
     a.add_argument("-o", "--output-file", help="Path to write JSON audit report packet (for MDM/console drops)")
     a.add_argument("--out-dir", help="Output directory for generated audit artifacts")
+    a.add_argument("--console-url", help="Optional Central Console URL to upload this audit packet to")
+    a.add_argument("--token", default="", help="Workstation drop token (sat_drop_...) when using --console-url")
     a.add_argument("--open-dashboard", action="store_true", help="Open the local HTML dashboard after audit completes")
     a.set_defaults(func=cmd_audit)
 
@@ -645,6 +678,8 @@ def build_parser() -> argparse.ArgumentParser:
     ia.add_argument("--token", default="", help="Workstation drop token (sat_drop_...)")
     ia.add_argument("--company", help="Optional company name override")
     ia.add_argument("--out-dir", help="Local output directory for audit artifacts")
+    ia.add_argument("--watch", action="store_true", help="Stay running and periodically report scans to the console")
+    ia.add_argument("-i", "--interval", type=int, default=300, help="Seconds between reports when --watch is enabled")
     ia.set_defaults(func=cmd_install_agent)
 
     # consolidate (fleet consolidation)
@@ -742,10 +777,12 @@ def build_parser() -> argparse.ArgumentParser:
     rep.set_defaults(func=cmd_report)
 
     # watch
-    w = sub.add_parser("watch", help="Run live watcher daemon with alerts")
+    w = sub.add_parser("watch", help="Run live watcher daemon with alerts and optional console reporting")
     w.add_argument("-i", "--interval", type=int, default=300, help="Seconds between scans (default: 300)")
     w.add_argument("--once", action="store_true", help="Scan once and exit")
     w.add_argument("--alerts-config", help="Path to alerts.yaml")
+    w.add_argument("--console-url", help="Optional Central Console URL to push each scan to (/api/drop)")
+    w.add_argument("--token", default="", help="Workstation drop token (sat_drop_...) for console reporting")
     w.set_defaults(func=cmd_watch)
 
     # notify

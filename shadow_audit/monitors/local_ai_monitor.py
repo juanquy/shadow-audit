@@ -17,6 +17,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from .user_homes import discover_user_homes
+
 # Known default ports used by local LLM servers:
 # (port, label, endpoint, requires_http_fingerprint)
 # Generic ports (8080, 8000) require a lightweight local HTTP AI fingerprint check
@@ -153,26 +155,34 @@ class LocalAIMonitor:
         return found
 
     def scan_caches(self) -> List[LocalAIService]:
-        """Detect local model weights storage directories."""
-        home = Path.home()
-        candidates = [
-            (home / ".ollama" / "models", "Ollama Local Weights Directory"),
-            (home / ".cache" / "lm-studio" / "models", "LM Studio Model Cache"),
-            (home / ".cache" / "huggingface" / "hub", "Hugging Face Model Hub Cache"),
-        ]
+        """Detect local model weights storage directories across active user homes."""
         found: List[LocalAIService] = []
-        for path, label in candidates:
-            if path.exists() and path.is_dir():
-                is_app = any(app in label.lower() for app in self.approved_tools)
-                found.append(
-                    LocalAIService(
-                        service_type="cache",
-                        name=label,
-                        details=f"Model repository detected at: {path}",
-                        risk="low" if is_app else "medium",
-                        is_approved=is_app,
-                    )
-                )
+        seen: set[Path] = set()
+        for home in discover_user_homes():
+            candidates = [
+                (home / ".ollama" / "models", "Ollama Local Weights Directory"),
+                (home / ".cache" / "lm-studio" / "models", "LM Studio Model Cache"),
+                (home / ".cache" / "huggingface" / "hub", "Hugging Face Model Hub Cache"),
+            ]
+            for path, label in candidates:
+                try:
+                    if path.exists() and path.is_dir():
+                        resolved = path.resolve()
+                        if resolved in seen:
+                            continue
+                        seen.add(resolved)
+                        is_app = any(app in label.lower() for app in self.approved_tools)
+                        found.append(
+                            LocalAIService(
+                                service_type="cache",
+                                name=label,
+                                details=f"Model repository detected at: {path}",
+                                risk="low" if is_app else "medium",
+                                is_approved=is_app,
+                            )
+                        )
+                except OSError:
+                    continue
         return found
 
     def scan(self) -> tuple[List[LocalAIService], List[Dict[str, Any]]]:

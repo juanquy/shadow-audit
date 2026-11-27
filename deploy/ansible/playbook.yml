@@ -90,16 +90,25 @@
           # 1. Run read-only, passive compliance & discovery scan
           {{ install_bin_path }} audit --output-file "${OUT_JSON}"
 
-          # 2. Upload telemetry packet to central appliance
+          # 2. Upload telemetry packet to central appliance with retries & logging
           if [[ -f "${OUT_JSON}" && -n "${CONSOLE_URL}" ]]; then
+              CONSOLE_URL="${CONSOLE_URL%/}"
               AUTH_HEADER=""
               if [[ -n "${CONSOLE_TOKEN}" ]]; then
                   AUTH_HEADER="Authorization: Bearer ${CONSOLE_TOKEN}"
               fi
-              curl -s -m 15 -X POST "${CONSOLE_URL}/api/drop" \
+              RESP_TMP="$(mktemp /tmp/sa_drop_resp.XXXXXX)"
+              HTTP_CODE=$(curl -sS --retry 3 --retry-delay 2 -m 15 -o "${RESP_TMP}" -w "%{http_code}" \
+                   -X POST "${CONSOLE_URL}/api/drop" \
                    -H "Content-Type: application/json" \
                    ${AUTH_HEADER:+-H "$AUTH_HEADER"} \
-                   -d @"${OUT_JSON}" >/dev/null 2>&1 || true
+                   -d @"${OUT_JSON}") || HTTP_CODE="000"
+              if [[ "${HTTP_CODE}" == "200" || "${HTTP_CODE}" == "201" ]]; then
+                  echo "[ShadowAudit] Uploaded audit drop to ${CONSOLE_URL}/api/drop (HTTP ${HTTP_CODE})"
+              else
+                  echo "[ShadowAudit] ERROR uploading audit drop to ${CONSOLE_URL}/api/drop (HTTP ${HTTP_CODE}): $(cat "${RESP_TMP}" 2>/dev/null)" >&2
+              fi
+              rm -f "${RESP_TMP}"
           fi
 
     - name: Deploy systemd service unit
