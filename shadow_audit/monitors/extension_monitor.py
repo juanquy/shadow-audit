@@ -1,14 +1,13 @@
 """Browser extension and developer environment secret scanner.
 
 Scans:
-- Installed Chrome, Edge, and Brave browser extensions against known AI extension IDs
-- Environment variables and shell dotfiles for exposed AI provider API tokens
+- Installed Chrome, Edge, Chromium, and Brave browser extensions against known AI extension IDs
+- Active environment variables for exposed AI provider API tokens
 """
 from __future__ import annotations
 
 import json
 import os
-import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path

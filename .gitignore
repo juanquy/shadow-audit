@@ -16,8 +16,10 @@ dist/
 .coverage
 htmlcov/
 
-# Local / Fleet Temporary Audit Packets
+# Local / Fleet Temporary Audit Packets & Appliance State
 fleet_audits/
+appliance_state/
+.wrangler/
 *.tmp
 
 # OS & IDE

@@ -32,6 +32,68 @@ HIGH_RISK_COMMANDS = {
     "sqlite3", "psql", "mysql", "mongosh", "docker", "kubectl",
 }
 
+# Strict semver/version pin pattern for npm packages (handles @scope/pkg@1.2.3 and pkg@1.2.3)
+_NPM_PINNED_RE = re.compile(r"^(?:@[^/\s]+/)?[^@\s]+@\d+(?:\.\d+)*(?:-[0-9A-Za-z.-]+)?$")
+_UVX_PINNED_RE = re.compile(r"^[A-Za-z0-9_.-]+(?:==|@)\d+(?:\.\d+)*(?:[A-Za-z0-9.-]+)?$")
+_MUTABLE_TAGS = ("@latest", "@next", "@canary", "@beta", "@alpha", ":latest")
+
+
+def _extract_runner_package_arg(args: List[str]) -> Optional[str]:
+    """Return the package specifier argument passed to npx/uvx/bunx (skipping CLI flags)."""
+    skip_next = False
+    for arg in args:
+        if skip_next:
+            skip_next = False
+            continue
+        if arg in ("-p", "--package", "--from"):
+            # Next arg IS the package name
+            continue
+        if arg in ("--prefix", "--cache", "--python", "-C"):
+            skip_next = True
+            continue
+        if arg.startswith("-"):
+            continue
+        return arg
+    return None
+
+
+def _is_unpinned_runner_invocation(command: str, args: List[str]) -> bool:
+    """Return True if an npx/uvx/bunx invocation runs an unpinned or mutable package."""
+    cmd_lower = Path(command).name.lower()
+    if cmd_lower not in ("npx", "npx.cmd", "uvx", "uvx.exe", "bunx", "bunx.exe"):
+        return False
+
+    pkg = _extract_runner_package_arg(args)
+    if not pkg:
+        return True
+
+    pkg_lower = pkg.lower()
+    if any(tag in pkg_lower for tag in _MUTABLE_TAGS):
+        return True
+
+    if cmd_lower.startswith("uvx"):
+        return _UVX_PINNED_RE.match(pkg) is None
+    return _NPM_PINNED_RE.match(pkg) is None
+
+
+def _invokes_high_risk_command(command: str, args: List[str]) -> bool:
+    """Token-aware check for high-privilege shells/CLIs (avoids false positives like 'sh' in 'dashboard')."""
+    cmd_base = Path(command).name.lower()
+    if cmd_base in HIGH_RISK_COMMANDS:
+        return True
+    for arg in args:
+        token = arg.strip().strip("\"'")
+        if not token:
+            continue
+        # Check exact executable basename (e.g., '/bin/bash', 'docker') without substring matching paths
+        if Path(token).name.lower() in HIGH_RISK_COMMANDS and not token.startswith(("-", "@")):
+            # Avoid matching generic directory names unless it's a direct executable path or bare command
+            if "/" not in token and "\\" not in token:
+                return True
+            if token.startswith(("/bin/", "/usr/bin/", "/usr/local/bin/", "C:\\Windows\\System32\\")):
+                return True
+    return False
+
 
 @dataclass
 class MCPServerEntry:
@@ -117,24 +179,21 @@ class MCPMonitor:
         """Audit a single MCP server entry and return any security findings."""
         findings: List[Dict[str, Any]] = []
         now = datetime.now(timezone.utc).isoformat()
-        full_invocation = f"{server.command} {' '.join(server.args)}".strip().lower()
 
-        # Check 1: Unpinned package execution via npx / uvx
-        if any(runner in server.command.lower() for runner in ["npx", "uvx", "bunx"]):
-            if any("@latest" in arg.lower() or ":" in arg for arg in server.args) or not any("@" in arg for arg in server.args):
-                findings.append({
-                    "category": "mcp",
-                    "tool": f"MCP: {server.name} ({server.client})",
-                    "risk": "high",
-                    "rule_id": "MCP-UNPINNED-PACKAGE",
-                    "evidence": f"Config at {server.config_path} executes unpinned package: {server.command} {' '.join(server.args)}",
-                    "note": "Package runner without strict version pin risks prompt-injection or tool poisoning via supply chain update.",
-                    "detected_at": now,
-                })
+        # Check 1: Unpinned package execution via npx / uvx / bunx
+        if _is_unpinned_runner_invocation(server.command, server.args):
+            findings.append({
+                "category": "mcp",
+                "tool": f"MCP: {server.name} ({server.client})",
+                "risk": "high",
+                "rule_id": "MCP-UNPINNED-PACKAGE",
+                "evidence": f"Config at {server.config_path} executes unpinned package: {server.command} {' '.join(server.args)}",
+                "note": "Package runner without strict version pin risks prompt-injection or tool poisoning via supply chain update.",
+                "detected_at": now,
+            })
 
-        # Check 2: High systemic privilege tools
-        cmd_base = Path(server.command).name.lower()
-        if cmd_base in HIGH_RISK_COMMANDS or any(h in full_invocation for h in HIGH_RISK_COMMANDS):
+        # Check 2: High systemic privilege tools (token-aware, no naive substring matches)
+        if _invokes_high_risk_command(server.command, server.args):
             findings.append({
                 "category": "mcp",
                 "tool": f"MCP: {server.name} ({server.client})",

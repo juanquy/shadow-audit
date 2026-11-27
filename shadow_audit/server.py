@@ -18,19 +18,19 @@ import sys
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
-from .aibom import generate_aibom
+from . import __version__
 from .auth import (
+    DEFAULT_STATE_DIR,
     AdminStore,
-    compute_totp,
     generate_backup_codes,
     generate_totp_secret,
     get_totp_uri,
     verify_totp,
 )
-from .consolidator import consolidate_fleet_audits, render_fleet_compliance_markdown
+from .consolidator import consolidate_fleet_audits
 from .disposition import DEFAULT_STORE, DispositionStore
 from .licensing import load_activated_license
 from .triage.consolidator import consolidate_fleet_triage
@@ -42,8 +42,21 @@ DEFAULT_PORT = 8080
 DEFAULT_HOST = "0.0.0.0"
 MAX_DROP_BODY_BYTES = 2 * 1024 * 1024  # 2 MB cap on incoming JSON drops
 AUDIT_DROPS_DIR = Path("fleet_audits")
+STATE_DIR = DEFAULT_STATE_DIR
 OUTPUT_DIR = Path("audit_output")
-ADMIN_STORE = AdminStore(AUDIT_DROPS_DIR / "admins.json")
+ADMIN_STORE = AdminStore(STATE_DIR / "admins.json")
+
+_NON_AUDIT_JSON_FILES = frozenset({"admins.json", "dispositions.json", "config.json"})
+
+
+def list_audit_drop_files(drop_dir: Path) -> List[Path]:
+    """Return sorted workstation audit drop JSON files, excluding internal metadata files."""
+    if not drop_dir.exists():
+        return []
+    return sorted(
+        p for p in drop_dir.glob("*.json")
+        if p.is_file() and not p.name.startswith(".") and p.name not in _NON_AUDIT_JSON_FILES
+    )
 
 
 def _resolve_resource_dir(name: str) -> Path:
@@ -270,9 +283,14 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
     def do_OPTIONS(self) -> None:
         """Handle CORS pre-flight requests."""
         self.send_response(HTTPStatus.NO_CONTENT)
-        self.send_header("Access-Control-Allow-Origin", "*")
+        origin = self.headers.get("Origin")
+        host = self.headers.get("Host") or f"{DEFAULT_HOST}:{DEFAULT_PORT}"
+        if origin and (host in origin or "localhost" in origin or "127.0.0.1" in origin):
+            self.send_header("Access-Control-Allow-Origin", origin)
+        else:
+            self.send_header("Access-Control-Allow-Origin", f"http://{host}")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Console-Token")
         self.end_headers()
 
     def do_GET(self) -> None:
@@ -291,17 +309,19 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
                 self.wfile.write(content)
                 return
 
-        # API: Fleet Overview & Statistics
+        # API: Fleet Overview & Statistics (detailed hostnames/paths require auth)
         if path == "/api/status":
-            drops = list(AUDIT_DROPS_DIR.glob("*.json")) if AUDIT_DROPS_DIR.exists() else []
-            self._send_json_response({
+            drops = list_audit_drop_files(AUDIT_DROPS_DIR)
+            payload: Dict[str, Any] = {
                 "service": "ShadowAudit Central Governance Appliance",
-                "version": "2.0.0",
+                "version": __version__,
                 "status": "ONLINE",
                 "drops_received": len(drops),
-                "drop_directory": str(AUDIT_DROPS_DIR.resolve()),
-                "endpoints": [p.stem.replace("audit_", "") for p in drops],
-            })
+            }
+            if self._is_authenticated():
+                payload["drop_directory"] = str(AUDIT_DROPS_DIR.resolve())
+                payload["endpoints"] = [p.stem.replace("audit_", "") for p in drops]
+            self._send_json_response(payload)
             return
 
         # API: Current Authenticated User Session Info
@@ -360,9 +380,12 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
             self._send_json_response({"error": "No queue generated yet. Run consolidation with triage."}, status=HTTPStatus.NOT_FOUND)
             return
 
-        # API: AXIOM Training Readiness Meter
+        # API: AXIOM Training Readiness Meter (Protected)
         if path == "/api/readiness":
-            drops = list(AUDIT_DROPS_DIR.glob("*.json")) if AUDIT_DROPS_DIR.exists() else []
+            if not self._is_authenticated():
+                self._send_json_response({"error": "Unauthorized: Console administrator authentication required"}, status=HTTPStatus.UNAUTHORIZED)
+                return
+            drops = list_audit_drop_files(AUDIT_DROPS_DIR)
             audits = []
             for d in drops:
                 try:
@@ -613,6 +636,15 @@ fi
             self._send_file_download(target_bin.read_bytes(), target_bin.name, "application/octet-stream")
             return
 
+        # Protect sensitive telemetry JSON artifacts inside DASHBOARD_DIR
+        if path.lower().endswith(".json"):
+            if not self._is_authenticated():
+                self._send_json_response(
+                    {"error": "Unauthorized: Sign in to access fleet telemetry artifacts"},
+                    status=HTTPStatus.UNAUTHORIZED,
+                )
+                return
+
         # Fallback to static file serving from dashboard directory
         super().do_GET()
 
@@ -627,28 +659,10 @@ fi
                 self._send_json_response({"error": "Unauthorized: Console enrollment token required"}, status=HTTPStatus.UNAUTHORIZED)
                 return
 
-            try:
-                content_length = int(self.headers.get("Content-Length", 0))
-            except ValueError:
-                self._send_json_response({"error": "Invalid Content-Length header"}, status=HTTPStatus.BAD_REQUEST)
-                return
-
-            if content_length <= 0:
-                self._send_json_response({"error": "Missing request body"}, status=HTTPStatus.BAD_REQUEST)
-                return
-
-            if content_length > MAX_DROP_BODY_BYTES:
-                self._send_json_response(
-                    {"error": f"Payload too large (max {MAX_DROP_BODY_BYTES} bytes)"},
-                    status=HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
-                )
-                return
-
-            try:
-                body = self.rfile.read(content_length)
-                data = json.loads(body.decode("utf-8"))
-            except Exception as e:
-                self._send_json_response({"error": f"Malformed JSON: {e}"}, status=HTTPStatus.BAD_REQUEST)
+            data, err = self._read_json_body()
+            if err:
+                status = HTTPStatus.REQUEST_ENTITY_TOO_LARGE if "Payload too large" in err else HTTPStatus.BAD_REQUEST
+                self._send_json_response({"error": err}, status=status)
                 return
 
             raw_host = str(data.get("host") or data.get("company") or "unknown-host")
@@ -675,7 +689,7 @@ fi
                 self._send_json_response({"error": "Unauthorized: Console administrator token required"}, status=HTTPStatus.UNAUTHORIZED)
                 return
 
-            drops = sorted(list(AUDIT_DROPS_DIR.glob("*.json"))) if AUDIT_DROPS_DIR.exists() else []
+            drops = list_audit_drop_files(AUDIT_DROPS_DIR)
             if not drops:
                 self._send_json_response({"error": "No audit drops found in fleet_audits/"}, status=HTTPStatus.NOT_FOUND)
                 return
@@ -931,10 +945,11 @@ def run_server(
     if drop_dir:
         AUDIT_DROPS_DIR = Path(drop_dir)
     AUDIT_DROPS_DIR.mkdir(parents=True, exist_ok=True)
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     DASHBOARD_DIR.mkdir(parents=True, exist_ok=True)
 
-    ADMIN_STORE = AdminStore(AUDIT_DROPS_DIR / "admins.json")
+    ADMIN_STORE = AdminStore(STATE_DIR / "admins.json")
     console_token = get_or_create_console_token(token)
     ingest_token = derive_ingest_token(console_token)
     init_email, init_pwd = ADMIN_STORE.bootstrap_default_admin_if_empty(console_token)

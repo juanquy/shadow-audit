@@ -1,2 +1,2 @@
-"""ShadowAudit — on-demand shadow-AI auditing (MVP)."""
-__version__ = "0.1.0"
+"""ShadowAudit — Passive endpoint AI & MCP auditor with ISO 42001 compliance evidence."""
+__version__ = "2.0.0"

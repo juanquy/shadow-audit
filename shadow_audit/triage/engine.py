@@ -207,18 +207,25 @@ class AxiomTriageEngine:
             escalation_score = min(1.0, (model_escalation * 0.35) + (vector_max * 0.45) + (vector_mean * 0.20) + corrob_bonus)
         else:
             # Standalone Slot-Attention neural core execution
-            neural_esc, salience, _ = self.neural_core.forward(features)
+            neural_esc, salience, neural_stream_weights = self.neural_core.forward(features)
             vector_max = max(raw_mags) if raw_mags else 0.0
             vector_mean = sum(raw_mags) / 4.0
             corrob_bonus = corroboration_score * 0.25
             escalation_score = min(1.0, (neural_esc * 0.40) + (vector_max * 0.40) + (vector_mean * 0.20) + corrob_bonus)
 
-        # Softmax normalization of stream attention weights
+        # Blend neural stream weights with normalized feature magnitudes
         exp_mags = [math.exp(m * 3.0) for m in raw_mags]
         sum_exp = sum(exp_mags) or 1.0
-        attention_weights = {
-            stream_keys[i]: (exp_mags[i] / sum_exp) for i in range(4)
-        }
+        mag_weights = {stream_keys[i]: (exp_mags[i] / sum_exp) for i in range(4)}
+        if self.ctm_model is None:
+            blended = {
+                k: 0.65 * mag_weights[k] + 0.35 * neural_stream_weights.get(k, 0.25)
+                for k in stream_keys
+            }
+            b_sum = sum(blended.values()) or 1.0
+            attention_weights = {k: v / b_sum for k, v in blended.items()}
+        else:
+            attention_weights = mag_weights
 
         total_findings = features.summary_counts.get("total_findings", 0)
 
@@ -247,8 +254,6 @@ class AxiomTriageEngine:
             corroboration=corroboration_score,
             score=escalation_score,
         )
-
-        total_findings = features.summary_counts.get("total_findings", 0)
 
         return TriageItem(
             host=features.host,

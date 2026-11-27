@@ -1902,26 +1902,73 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
     </div>
   </div>
 
+  <!-- Modal: Accept Administrator Invitation (?invite=...) -->
+  <div id="modal-accept-invite" class="auth-modal-overlay">
+    <div class="auth-modal">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+        <h3>🎉 Accept Administrator Invitation</h3>
+        <button onclick="closeModal('modal-accept-invite')" style="background: none; border: none; color: #94a3b8; font-size: 1.25rem; cursor: pointer;">&times;</button>
+      </div>
+      <p style="font-size: 0.86rem; color: var(--text-secondary); margin-bottom: 1rem;">
+        Complete your ShadowAudit administrator onboarding by setting your display name and password.
+      </p>
+      <input type="hidden" id="accept-invite-code" />
+      <div class="auth-form-group">
+        <label>Your Full Name</label>
+        <input type="text" id="accept-invite-name" class="auth-input" placeholder="e.g. Jordan Rivera" />
+      </div>
+      <div class="auth-form-group">
+        <label>Choose Password (min 8 characters)</label>
+        <input type="password" id="accept-invite-password" class="auth-input" placeholder="••••••••••••" />
+      </div>
+      <div class="auth-form-group">
+        <label>Confirm Password</label>
+        <input type="password" id="accept-invite-confirm" class="auth-input" placeholder="••••••••••••" />
+      </div>
+      <div id="accept-invite-error" style="color: #f87171; font-size: 0.85rem; margin-top: 0.5rem; display: none;"></div>
+      <div class="auth-modal-footer">
+        <button class="btn-secondary" onclick="closeModal('modal-accept-invite')">Cancel</button>
+        <button class="btn-primary" onclick="submitAcceptInvite()">Activate Account</button>
+      </div>
+    </div>
+  </div>
+
   <footer>
     <div>ShadowAudit Airgapped Governance Engine • Read-Only Inspection • Canonical Determinism</div>
     <div id="footer-status">Ready</div>
   </footer>
 
   <script>
+    function _telemetryFetchOptions() {
+      const token = (typeof getActiveAuthToken === "function") ? getActiveAuthToken() : (localStorage.getItem("sat_auth_token") || localStorage.getItem("shadow_audit_admin_token") || "");
+      return token ? { headers: { "Authorization": `Bearer ${token}` } } : {};
+    }
+
     async function loadTelemetry() {
       try {
+        const opts = _telemetryFetchOptions();
         // 1. Fetch Audit Results
-        const resAudit = await fetch("audit_results.json");
+        const resAudit = await fetch("audit_results.json", opts);
+        if (resAudit.status === 401) {
+          document.getElementById("host-name").textContent = "Sign in required";
+          document.getElementById("org-name").textContent = "Protected Console";
+          document.getElementById("scan-time").textContent = "Locked";
+          document.getElementById("seal-digest").textContent = "Sign in with your administrator account to view fleet telemetry";
+          document.getElementById("findings-body").innerHTML = "<tr><td colspan='5' style='text-align:center; color:var(--accent-blue); padding:1.5rem;'>🔒 Fleet telemetry is protected. Click <strong>Sign In</strong> in the top-right header to unlock.</td></tr>";
+          document.getElementById("bom-body").innerHTML = "<tr><td colspan='4' style='text-align:center; color:var(--text-secondary);'>Sign in required.</td></tr>";
+          document.getElementById("footer-status").textContent = "Authentication required";
+          return;
+        }
         const auditData = resAudit.ok ? await resAudit.json() : null;
 
         // 2. Fetch AI-BOM
-        const resBom = await fetch("ai_bom.json");
+        const resBom = await fetch("ai_bom.json", opts);
         const bomData = resBom.ok ? await resBom.json() : null;
 
         // 3. Fetch Compliance Evidence
         let compData = null;
         try {
-          const resComp = await fetch("iso42001_evidence.json");
+          const resComp = await fetch("iso42001_evidence.json", opts);
           if (resComp.ok) compData = await resComp.json();
         } catch (_) {}
 
@@ -2027,12 +2074,12 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
         let triageQueue = null;
         let triageReadiness = null;
         try {
-          const resQ = await fetch("analyst_queue.json");
+          const resQ = await fetch("analyst_queue.json", opts);
           if (resQ.ok) triageQueue = await resQ.json();
         } catch (_) {}
 
         try {
-          const resR = await fetch("triage_readiness.json");
+          const resR = await fetch("triage_readiness.json", opts);
           if (resR.ok) triageReadiness = await resR.json();
         } catch (_) {}
 
@@ -2271,6 +2318,8 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
           localStorage.setItem("sat_auth_token", data.session_token);
           closeModal("modal-login");
           await checkAuthStatus();
+          await initDeployUrls();
+          await loadTelemetry();
         }
       } catch (e) {
         errEl.textContent = `Network error: ${e.message}`;
@@ -2305,6 +2354,8 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
         localStorage.setItem("sat_auth_token", data.session_token);
         closeModal("modal-login");
         await checkAuthStatus();
+        await initDeployUrls();
+        await loadTelemetry();
       } catch (e) {
         errEl.textContent = `Network error: ${e.message}`;
         errEl.style.display = "block";
@@ -2400,7 +2451,80 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
         } catch (_) {}
       }
       localStorage.removeItem("sat_auth_token");
+      localStorage.removeItem("shadow_audit_admin_token");
       await checkAuthStatus();
+      await initDeployUrls();
+      await loadTelemetry();
+    }
+
+    function checkInviteParam() {
+      const params = new URLSearchParams(window.location.search);
+      const code = params.get("invite");
+      if (code && code.startsWith("inv_")) {
+        document.getElementById("accept-invite-code").value = code;
+        document.getElementById("accept-invite-name").value = "";
+        document.getElementById("accept-invite-password").value = "";
+        document.getElementById("accept-invite-confirm").value = "";
+        document.getElementById("accept-invite-error").style.display = "none";
+        openModal("modal-accept-invite");
+      }
+    }
+
+    async function submitAcceptInvite() {
+      const code = document.getElementById("accept-invite-code").value.trim();
+      const name = document.getElementById("accept-invite-name").value.trim();
+      const password = document.getElementById("accept-invite-password").value;
+      const confirmPwd = document.getElementById("accept-invite-confirm").value;
+      const errEl = document.getElementById("accept-invite-error");
+      errEl.style.display = "none";
+
+      if (password.length < 8) {
+        errEl.textContent = "Password must be at least 8 characters long.";
+        errEl.style.display = "block";
+        return;
+      }
+      if (password !== confirmPwd) {
+        errEl.textContent = "Passwords do not match.";
+        errEl.style.display = "block";
+        return;
+      }
+
+      try {
+        const res = await fetch("/api/admins/accept-invite", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code, password, name }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          errEl.textContent = data.error || "Could not activate invitation.";
+          errEl.style.display = "block";
+          return;
+        }
+        window.history.replaceState({}, document.title, window.location.pathname);
+        closeModal("modal-accept-invite");
+        document.getElementById("login-email").value = data.email || "";
+        alert("Account activated! Please sign in with your new password and enable MFA.");
+        openLoginModal();
+      } catch (e) {
+        errEl.textContent = `Network error: ${e.message}`;
+        errEl.style.display = "block";
+      }
+    }
+
+    function openResetPasswordFromBtn(btn) {
+      openResetPasswordModal(btn.dataset.adminId || "", btn.dataset.adminEmail || "");
+    }
+    function confirmResetMfaFromBtn(btn) {
+      confirmResetMfa(btn.dataset.adminId || "", btn.dataset.adminEmail || "");
+    }
+    function confirmRevokeAdminFromBtn(btn) {
+      confirmRevokeAdmin(btn.dataset.adminId || "", btn.dataset.adminEmail || "");
+    }
+    function copyInviteLinkFromBtn(btn) {
+      const code = btn.dataset.inviteCode || "";
+      const link = `${window.location.origin}/?invite=${encodeURIComponent(code)}`;
+      navigator.clipboard.writeText(link).then(() => alert("Invite link copied!"));
     }
 
     function openInviteModal() {
@@ -2596,9 +2720,9 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
                 <td style="font-size: 0.82rem; color: var(--text-secondary);">${adm.last_login ? new Date(adm.last_login).toLocaleString() : 'Never'}</td>
                 <td>
                   <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
-                    <button class="btn-action-sm" onclick="openResetPasswordModal('${escapeHtml(adm.id)}', '${escapeHtml(adm.email)}')">Reset Password</button>
-                    ${adm.mfa_enabled ? `<button class="btn-action-sm" onclick="confirmResetMfa('${escapeHtml(adm.id)}', '${escapeHtml(adm.email)}')">Reset MFA</button>` : ''}
-                    ${!isRevoked ? `<button class="btn-danger-sm" onclick="confirmRevokeAdmin('${escapeHtml(adm.id)}', '${escapeHtml(adm.email)}')">Revoke</button>` : ''}
+                    <button class="btn-action-sm" data-admin-id="${escapeHtml(adm.id)}" data-admin-email="${escapeHtml(adm.email)}" onclick="openResetPasswordFromBtn(this)">Reset Password</button>
+                    ${adm.mfa_enabled ? `<button class="btn-action-sm" data-admin-id="${escapeHtml(adm.id)}" data-admin-email="${escapeHtml(adm.email)}" onclick="confirmResetMfaFromBtn(this)">Reset MFA</button>` : ''}
+                    ${!isRevoked ? `<button class="btn-danger-sm" data-admin-id="${escapeHtml(adm.id)}" data-admin-email="${escapeHtml(adm.email)}" onclick="confirmRevokeAdminFromBtn(this)">Revoke</button>` : ''}
                   </div>
                 </td>
               </tr>
@@ -2618,7 +2742,7 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
               <td><code style="font-size: 0.8rem;">${escapeHtml(inv.code)}</code></td>
               <td style="font-size: 0.82rem; color: var(--text-secondary);">${new Date(inv.expires_at).toLocaleString()}</td>
               <td>
-                <button class="btn-action-sm" onclick="navigator.clipboard.writeText('${window.location.origin}/?invite=${escapeHtml(inv.code)}').then(() => alert('Invite link copied!'))">Copy Link</button>
+                <button class="btn-action-sm" data-invite-code="${escapeHtml(inv.code)}" onclick="copyInviteLinkFromBtn(this)">Copy Link</button>
               </td>
             </tr>
           `).join("");
@@ -2735,8 +2859,9 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
       const qToken = urlParams.get("token");
       if (qToken) {
         localStorage.setItem("shadow_audit_admin_token", qToken);
+        window.history.replaceState({}, document.title, window.location.pathname);
       }
-      const adminToken = localStorage.getItem("shadow_audit_admin_token") || "";
+      const adminToken = getActiveAuthToken();
       const tokenInput = document.getElementById("admin-token-input");
       if (tokenInput && adminToken) tokenInput.value = adminToken;
 
@@ -2744,7 +2869,10 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
       if (adminToken) {
         try {
           const res = await fetch(`${origin}/api/deploy/info`, {
-            headers: { "X-Console-Token": adminToken }
+            headers: {
+              "Authorization": `Bearer ${adminToken}`,
+              "X-Console-Token": adminToken
+            }
           });
           if (res.ok) {
             const info = await res.json();
@@ -2813,9 +2941,11 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
       if (helpQuickWin) helpQuickWin.textContent = `irm "${origin}/api/deploy/windows/install.ps1?token=${ingestToken}" | iex`;
     }
 
-    initDeployUrls();
-    loadTelemetry();
-    checkAuthStatus();
+    checkInviteParam();
+    checkAuthStatus().then(() => {
+      initDeployUrls();
+      loadTelemetry();
+    });
   </script>
 </body>
 </html>

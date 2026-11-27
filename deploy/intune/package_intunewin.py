@@ -13,7 +13,6 @@ import io
 import os
 import secrets
 import sys
-import uuid
 import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -66,8 +65,6 @@ def create_intunewin_package(
 
     # Compute HMAC over IV + Ciphertext
     mac = hmac.new(mac_key, iv + ciphertext, hashlib.sha256).digest()
-
-    content_id = str(uuid.uuid4())
 
     # 3. Build Detection.xml Metadata Manifest
     root_el = ET.Element("ApplicationInfo", {

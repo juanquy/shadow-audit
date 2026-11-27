@@ -28,20 +28,32 @@ fi
 # 2. Set up directories
 echo "Creating application directory: $APP_DIR..."
 mkdir -p "$APP_DIR/fleet_audits"
+mkdir -p "$APP_DIR/appliance_state"
 mkdir -p "$APP_DIR/audit_output"
 mkdir -p "$APP_DIR/dashboard"
 mkdir -p "$APP_DIR/dist"
 
-# Copy dashboard files if installing from repository source
+# Copy dashboard files (prefer extracted server bundle dir, then repo checkout)
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-if [ -d "$REPO_ROOT/dashboard" ]; then
-    echo "Syncing web dashboard assets..."
+if [ -d "$SCRIPT_DIR/dashboard" ]; then
+    echo "Syncing web dashboard assets from bundle..."
+    cp -r "$SCRIPT_DIR/dashboard/"* "$APP_DIR/dashboard/"
+elif [ -d "$REPO_ROOT/dashboard" ]; then
+    echo "Syncing web dashboard assets from repository..."
     cp -r "$REPO_ROOT/dashboard/"* "$APP_DIR/dashboard/"
 fi
 
-# 3. Install binary
-if [ -f "$REPO_ROOT/dist/shadow-audit-linux-x86_64" ]; then
+# 3. Install binary (prefer bundled server binary, then local dist build, then GitHub Releases)
+if [ -f "$SCRIPT_DIR/shadow-audit-server" ]; then
+    echo "Installing binary from server bundle ($SCRIPT_DIR/shadow-audit-server)..."
+    install -m 755 "$SCRIPT_DIR/shadow-audit-server" "$BIN_TARGET"
+    cp "$BIN_TARGET" "$APP_DIR/dist/shadow-audit-linux-x86_64" || true
+elif [ -f "$SCRIPT_DIR/shadow-audit-linux-x86_64" ]; then
+    echo "Installing binary from bundle ($SCRIPT_DIR/shadow-audit-linux-x86_64)..."
+    install -m 755 "$SCRIPT_DIR/shadow-audit-linux-x86_64" "$BIN_TARGET"
+    cp "$BIN_TARGET" "$APP_DIR/dist/shadow-audit-linux-x86_64" || true
+elif [ -f "$REPO_ROOT/dist/shadow-audit-linux-x86_64" ]; then
     echo "Installing binary from local repository build..."
     install -m 755 "$REPO_ROOT/dist/shadow-audit-linux-x86_64" "$BIN_TARGET"
     # Stage local binaries into dist for endpoint downloads

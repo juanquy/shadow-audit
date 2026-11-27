@@ -96,32 +96,12 @@ class SlotAttentionTriageModel:
             self.W_in = None
             self.b_in = None
 
-    def forward(
+    def _forward_numpy(
         self, features: FourStreamFeatures
-    ) -> Tuple[float, List[float], Dict[str, float]]:
-        """Executes forward inference over four-stream workstation features.
-
-        Returns:
-            escalation_prob: Float in [0.0, 1.0] indicating escalation likelihood.
-            salience: List of 4 floats indicating dynamic slot attention salience.
-            stream_weights: Dict mapping stream names to attention weights.
-        """
+    ) -> Tuple[float, List[float], Dict[str, float], Dict[str, Any]]:
+        """NumPy forward pass returning outputs plus cached activations for exact backprop."""
         stream_keys = ["mcp", "local_ai", "extensions", "processes"]
         mat = features.to_matrix()  # 4 x 8
-
-        if not _HAS_NUMPY:
-            # Pure Python fallback
-            raw_mags = [sum(mat[i]) / max(1, len(mat[i])) for i in range(4)]
-            exp_m = [math.exp(m * 3.0) for m in raw_mags]
-            sum_exp = sum(exp_m) or 1.0
-            weights = {stream_keys[i]: exp_m[i] / sum_exp for i in range(4)}
-            # Dynamic salience based on stream magnitude variance
-            s_exp = [math.exp(m * 2.0) for m in raw_mags]
-            s_sum = sum(s_exp) or 1.0
-            salience = [v / s_sum for v in s_exp]
-            esc_prob = min(1.0, max(raw_mags) * 0.7 + (sum(raw_mags) / 4.0) * 0.3)
-            return esc_prob, salience, weights
-
         X = np.array(mat, dtype=np.float32)  # [4, 8]
 
         # 1. Project stream inputs: H[i] = ReLU(X[i] @ W_in[i] + b_in[i]) -> [4, 16]
@@ -134,26 +114,21 @@ class SlotAttentionTriageModel:
         slots = np.copy(self.slots_init)  # [4, 16]
         scale = 1.0 / math.sqrt(self.hidden_dim)
 
-        # 2 iterations of refinement
         for _ in range(2):
             q = np.dot(slots, self.W_q)  # [4, 16]
             k = np.dot(H, self.W_k)      # [4, 16]
             v = np.dot(H, self.W_v)      # [4, 16]
 
-            # Attention scores: Q @ K^T -> [4, 4]
             attn_logits = np.dot(q, k.T) * scale
             attn = _softmax(attn_logits)  # [slots, streams]
 
-            # Weighted sum over streams
             updates = np.dot(attn, v)  # [4, 16]
             slots = slots + np.dot(updates, self.W_upd)
-            # Normalize slots
             norm = np.linalg.norm(slots, axis=-1, keepdims=True) + 1e-6
             slots = slots / norm
 
         # 3. Dynamic input-dependent slot salience
         sal_logits = np.dot(slots, self.W_sal).flatten()  # [4]
-        # Modulate by stream activity
         stream_mags = np.mean(X, axis=-1)  # [4]
         sal_logits = sal_logits + stream_mags * 2.5
         salience_arr = _softmax(sal_logits)
@@ -172,10 +147,45 @@ class SlotAttentionTriageModel:
         probs = _softmax(logits)
         model_escalation = float(probs[1])
 
-        # Enforce baseline clean constraint
-        if sum(features.summary_counts.values()) == 0 and np.max(X) < 0.05:
-            return 0.0, [0.0, 0.0, 0.0, 0.0], {k: 0.25 for k in stream_keys}
+        cache = {
+            "slots": slots,
+            "salience_arr": salience_arr,
+            "pooled": pooled,
+            "is_clean_zero": sum(features.summary_counts.values()) == 0 and float(np.max(X)) < 0.05,
+        }
 
+        if cache["is_clean_zero"]:
+            return 0.0, [0.0, 0.0, 0.0, 0.0], {k: 0.25 for k in stream_keys}, cache
+
+        return model_escalation, salience, stream_weights, cache
+
+    def forward(
+        self, features: FourStreamFeatures
+    ) -> Tuple[float, List[float], Dict[str, float]]:
+        """Executes forward inference over four-stream workstation features.
+
+        Returns:
+            escalation_prob: Float in [0.0, 1.0] indicating escalation likelihood.
+            salience: List of 4 floats indicating dynamic slot attention salience.
+            stream_weights: Dict mapping stream names to attention weights.
+        """
+        stream_keys = ["mcp", "local_ai", "extensions", "processes"]
+        mat = features.to_matrix()  # 4 x 8
+
+        if not _HAS_NUMPY:
+            raw_mags = [sum(mat[i]) / max(1, len(mat[i])) for i in range(4)]
+            if sum(features.summary_counts.values()) == 0 and max(raw_mags) < 0.05:
+                return 0.0, [0.0, 0.0, 0.0, 0.0], {k: 0.25 for k in stream_keys}
+            exp_m = [math.exp(m * 3.0) for m in raw_mags]
+            sum_exp = sum(exp_m) or 1.0
+            weights = {stream_keys[i]: exp_m[i] / sum_exp for i in range(4)}
+            s_exp = [math.exp(m * 2.0) for m in raw_mags]
+            s_sum = sum(s_exp) or 1.0
+            salience = [v / s_sum for v in s_exp]
+            esc_prob = min(1.0, max(raw_mags) * 0.7 + (sum(raw_mags) / 4.0) * 0.3)
+            return esc_prob, salience, weights
+
+        model_escalation, salience, stream_weights, _ = self._forward_numpy(features)
         return model_escalation, salience, stream_weights
 
     def train_step(
@@ -184,7 +194,7 @@ class SlotAttentionTriageModel:
         labels: List[int],
         lr: float = 0.02,
     ) -> float:
-        """Executes one step of mini-batch stochastic gradient descent."""
+        """Executes one step of mini-batch SGD with exact analytical gradients on readout & salience."""
         if not _HAS_NUMPY or not features_list:
             return 0.0
 
@@ -195,29 +205,31 @@ class SlotAttentionTriageModel:
 
         n = len(features_list)
         for feat, label in zip(features_list, labels):
-            prob, salience, _ = self.forward(feat)
-            # Cross-entropy loss against label in {0, 1}
+            prob, _, _, cache = self._forward_numpy(feat)
             eps = 1e-7
             y = float(label)
             p = max(eps, min(1.0 - eps, prob))
             loss = -(y * math.log(p) + (1.0 - y) * math.log(1.0 - p))
             total_loss += loss
 
-            # Error gradient: dL/dlogits
-            d_logits = np.array([p - y, (1.0 - p) if y == 0 else (p - 1.0)])
+            # Exact 2-class softmax cross-entropy gradient: dL/dz = [y - p, p - y]
+            d_logits = np.array([y - p, p - y], dtype=np.float32)
 
-            # Simple backpropagation into output weights and salience
-            mat = np.array(feat.to_matrix(), dtype=np.float32)
-            stream_mags = np.mean(mat, axis=-1)
-            pooled_approx = np.mean(mat, axis=0)
-            if len(pooled_approx) < self.hidden_dim:
-                pooled_approx = np.pad(pooled_approx, (0, self.hidden_dim - len(pooled_approx)))
+            pooled = cache["pooled"]            # [16]
+            slots = cache["slots"]              # [4, 16]
+            salience_arr = cache["salience_arr"]  # [4]
 
-            grad_W_out += np.outer(pooled_approx, d_logits) / n
+            # Exact gradients for readout classifier: logits = pooled @ W_out + b_out
+            grad_W_out += np.outer(pooled, d_logits) / n
             grad_b_out += d_logits / n
-            grad_W_sal += (pooled_approx[:, np.newaxis] * d_logits[1]) / n
 
-        # Apply gradients
+            # Chain rule into salience weights: pooled = sum_i(salience_i * slots_i)
+            d_pooled = np.dot(self.W_out, d_logits)          # [16]
+            d_salience = np.dot(slots, d_pooled)             # [4]
+            d_sal_logits = salience_arr * (d_salience - float(np.dot(salience_arr, d_salience)))
+            grad_W_sal += np.dot(slots.T, d_sal_logits)[:, np.newaxis] / n
+
+        # Apply gradient descent updates
         self.W_out -= lr * grad_W_out
         self.b_out -= lr * grad_b_out
         self.W_sal -= lr * grad_W_sal

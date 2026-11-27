@@ -14,8 +14,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from . import __version__
+from .aibom import AIBOM_NAMESPACE
 from .compliance import CONTROL_MAPPINGS, compute_sha256
-from .licensing import LicenseInfo, verify_license_key
+from .licensing import LicenseInfo
 
 
 def consolidate_fleet_audits(
@@ -24,22 +26,42 @@ def consolidate_fleet_audits(
     license_info: Optional[LicenseInfo] = None,
     strict_licensing: bool = False,
 ) -> Dict[str, Any]:
-    """Merge findings from multiple workstation scans into one company-wide report."""
+    """Merge findings from multiple workstation scans into one company-wide report.
+
+    Deduplicates multiple drops for the same host by retaining the latest snapshot per host,
+    and produces a content-addressed deterministic SHA-256 fleet seal (seal_version: 2).
+    """
     now = datetime.now(timezone.utc).isoformat()
     master_components: List[Dict[str, Any]] = []
     master_findings: List[Dict[str, Any]] = []
-    audited_hosts: List[str] = []
     seen_bom_refs: set = set()
 
+    # Keep only the most recent drop per host to prevent double-counting findings
+    latest_by_host: Dict[str, tuple[str, float, Dict[str, Any]]] = {}
     for path in audit_files:
+        if path.name.startswith(".") or path.name == "admins.json":
+            continue
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except Exception:
             continue
+        if not isinstance(data, dict):
+            continue
 
-        host = data.get("host") or path.stem.replace("audit_", "")
-        if host not in audited_hosts:
-            audited_hosts.append(host)
+        host = str(data.get("host") or path.stem.replace("audit_", ""))
+        gen_ts = str(data.get("generated_at") or "")
+        try:
+            mtime = path.stat().st_mtime
+        except OSError:
+            mtime = 0.0
+
+        prev = latest_by_host.get(host)
+        if prev is None or (gen_ts, mtime) >= (prev[0], prev[1]):
+            latest_by_host[host] = (gen_ts, mtime, data)
+
+    audited_hosts = sorted(latest_by_host.keys())
+    for host in audited_hosts:
+        data = latest_by_host[host][2]
 
         # Ingest findings
         findings = data.get("findings", [])
@@ -63,15 +85,21 @@ def consolidate_fleet_audits(
     medium = sum(1 for f in master_findings if f.get("risk") == "medium")
     low = sum(1 for f in master_findings if f.get("risk") == "low")
 
-    # Assemble Company-Wide AI-BOM
+    # Assemble Company-Wide AI-BOM with deterministic content-addressed UUIDv5 serial
+    canonical_components = json.dumps(
+        sorted(master_components, key=lambda c: str(c.get("bom-ref") or c.get("name") or "")),
+        sort_keys=True,
+    )
+    aibom_serial = f"urn:uuid:{uuid.uuid5(AIBOM_NAMESPACE, f'{company_name}:{canonical_components}')}"
+
     company_aibom = {
         "bomFormat": "CycloneDX",
         "specVersion": "1.5",
-        "serialNumber": f"urn:uuid:{uuid.uuid4()}",
+        "serialNumber": aibom_serial,
         "version": 1,
         "metadata": {
             "timestamp": now,
-            "tools": [{"vendor": "ShadowAudit", "name": "shadow-audit-consolidator", "version": "0.3.0"}],
+            "tools": [{"vendor": "ShadowAudit", "name": "shadow-audit-consolidator", "version": __version__}],
             "manufacture": {"name": company_name},
             "properties": [
                 {"name": "fleet:total_hosts_audited", "value": str(len(audited_hosts))},
@@ -127,14 +155,17 @@ def consolidate_fleet_audits(
             },
         })
 
-    # Cryptographic fleet seal
+    # Canonical content-addressed cryptographic fleet seal (seal_version 2: excludes volatile timestamp)
     payload_to_seal = json.dumps(
         {
-            "company": company_name,
-            "hosts": sorted(audited_hosts),
-            "timestamp": now,
             "aibom_serial": company_aibom["serialNumber"],
-            "findings_count": len(mapped_findings),
+            "company": company_name,
+            "findings_summary": sorted(
+                [(f["host"], f["rule_id"], f["tool"], f["risk"]) for f in mapped_findings]
+            ),
+            "hosts": audited_hosts,
+            "seal_version": 2,
+            "total_findings": len(mapped_findings),
         },
         sort_keys=True,
     )
@@ -154,6 +185,7 @@ def consolidate_fleet_audits(
             "hosts_audited": audited_hosts,
             "hosts_count": hosts_count,
             "generated_at": now,
+            "seal_version": 2,
             "status": status,
             "sha256_fleet_seal": seal,
             "aibom_reference": company_aibom["serialNumber"],
@@ -165,7 +197,7 @@ def consolidate_fleet_audits(
             },
         },
         "summary": {
-            "total_findings": len(master_findings),
+            "total_findings": len(mapped_findings),
             "high": high,
             "medium": medium,
             "low": low,

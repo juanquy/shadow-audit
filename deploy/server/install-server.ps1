@@ -22,14 +22,25 @@ Write-Host "=== Installing ShadowAudit Central Appliance Server for Windows ==="
 # 1. Create directories
 New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
 New-Item -ItemType Directory -Path (Join-Path $InstallDir "fleet_audits") -Force | Out-Null
+New-Item -ItemType Directory -Path (Join-Path $InstallDir "appliance_state") -Force | Out-Null
 New-Item -ItemType Directory -Path (Join-Path $InstallDir "audit_output") -Force | Out-Null
 New-Item -ItemType Directory -Path (Join-Path $InstallDir "dashboard") -Force | Out-Null
 New-Item -ItemType Directory -Path (Join-Path $InstallDir "dist") -Force | Out-Null
 New-Item -ItemType Directory -Path $BinDir -Force | Out-Null
 
-# 2. Copy or Download Server Binary
+# 2. Copy or Download Server Binary (prefer extracted bundle binary first)
+$BundleBin = Join-Path $PSScriptRoot "shadow-audit-server.exe"
+$BundleWinBin = Join-Path $PSScriptRoot "shadow-audit-windows-x64.exe"
 $LocalBin = Join-Path $PSScriptRoot "..\..\dist\shadow-audit-windows-x64.exe"
-if (Test-Path $LocalBin) {
+if (Test-Path $BundleBin) {
+    Write-Host "Installing binary from server bundle ($BundleBin)..." -ForegroundColor Green
+    Copy-Item -Path $BundleBin -Destination $BinPath -Force
+    Copy-Item -Path $BundleBin -Destination (Join-Path $InstallDir "dist\shadow-audit-windows-x64.exe") -Force
+} elseif (Test-Path $BundleWinBin) {
+    Write-Host "Installing binary from bundle ($BundleWinBin)..." -ForegroundColor Green
+    Copy-Item -Path $BundleWinBin -Destination $BinPath -Force
+    Copy-Item -Path $BundleWinBin -Destination (Join-Path $InstallDir "dist\shadow-audit-windows-x64.exe") -Force
+} elseif (Test-Path $LocalBin) {
     Write-Host "Copying binary from local repository build..." -ForegroundColor Green
     Copy-Item -Path $LocalBin -Destination $BinPath -Force
 } else {
@@ -38,9 +49,12 @@ if (Test-Path $LocalBin) {
     Invoke-WebRequest -Uri $DownloadUrl -OutFile $BinPath -UseBasicParsing
 }
 
-# Copy dashboard assets if present
+# Copy dashboard assets (prefer bundle directory, then repo checkout)
+$BundleDashboard = Join-Path $PSScriptRoot "dashboard"
 $RepoDashboard = Join-Path $PSScriptRoot "..\..\dashboard"
-if (Test-Path $RepoDashboard) {
+if (Test-Path $BundleDashboard) {
+    Copy-Item -Path "$BundleDashboard\*" -Destination (Join-Path $InstallDir "dashboard") -Recurse -Force
+} elseif (Test-Path $RepoDashboard) {
     Copy-Item -Path "$RepoDashboard\*" -Destination (Join-Path $InstallDir "dashboard") -Recurse -Force
 }
 

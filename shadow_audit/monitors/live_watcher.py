@@ -5,8 +5,6 @@ are detected. Can run as a foreground daemon or one-shot check.
 """
 from __future__ import annotations
 
-import json
-import os
 import signal
 import socket
 import time
@@ -14,9 +12,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from ..alerts import AlertConfig, AlertEngine
+from ..alerts import AlertConfig, AlertEngine, _finding_key
 from ..policy import Policy, default_stoplist, load_inventory
 from ..reporting import build_results, write_json
+from .extension_monitor import ExtensionAndEnvMonitor
+from .local_ai_monitor import LocalAIMonitor
+from .mcp_monitor import MCPMonitor
 from .process_monitor import ProcessMonitor
 
 OUT_DIR = Path("audit_output")
@@ -45,12 +46,25 @@ class LiveWatcher:
     # -- Public API ----------------------------------------------------------
 
     def scan_once(self) -> Dict[str, Any]:
-        """Run a single scan, save results, fire alerts for *new* findings. Returns results dict."""
+        """Run a full multi-surface scan, save results, and fire alerts for *new* findings."""
         policy = Policy.load()
         inventory = load_inventory()
-        monitor = ProcessMonitor(stoplist=default_stoplist(policy, inventory))
-        all_findings = monitor.scan()
-        results = build_results(all_findings, company=inventory.get("company", "Unnamed org"))
+        approved_names = [a.get("name", "") for a in policy.approved]
+
+        proc_findings = ProcessMonitor(
+            stoplist=default_stoplist(policy, inventory),
+            policy=policy,
+        ).scan()
+        _, mcp_findings = MCPMonitor(approved_servers=approved_names).scan()
+        _, local_findings = LocalAIMonitor(approved_tools=approved_names).scan()
+        _, ext_findings = ExtensionAndEnvMonitor(approved_extensions=approved_names).scan()
+
+        all_findings = proc_findings + mcp_findings + local_findings + ext_findings
+        results = build_results(
+            all_findings,
+            company=inventory.get("company", "Unnamed org"),
+            host=self.host,
+        )
 
         # Persist
         self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -61,7 +75,7 @@ class LiveWatcher:
         # Determine which findings are brand-new
         new_findings = []
         for f in all_findings:
-            key = f"{f.get('tool','')}|{f.get('risk','')}|{f.get('evidence','')[:120]}"
+            key = _finding_key(f)
             if key not in self._seen_keys:
                 self._seen_keys.add(key)
                 new_findings.append(f)

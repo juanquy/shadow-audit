@@ -22,12 +22,14 @@ from typing import Any, Dict, List
 
 from .aibom import generate_aibom
 from .compliance import build_compliance_evidence, render_compliance_markdown
+from .consolidator import consolidate_fleet_audits, render_fleet_compliance_markdown
 from .generator import generate_watcher
+from .licensing import load_activated_license, save_activated_license, verify_license_key
 from .monitors.extension_monitor import ExtensionAndEnvMonitor
 from .monitors.local_ai_monitor import LocalAIMonitor
 from .monitors.mcp_monitor import MCPMonitor
 from .monitors.process_monitor import ProcessMonitor
-from .policy import Policy, default_stoplist, load_inventory
+from .policy import Policy, default_stoplist, load_inventory, set_triage_policy
 from .disposition import (
     DEFAULT_STORE,
     VERDICTS,
@@ -230,9 +232,10 @@ def cmd_compliance(args: argparse.Namespace) -> None:
 
     json_path = write_json(compliance_data, out_dir / "iso42001_evidence.json")
     md_path = out_dir / "iso42001_evidence.md"
-    md_path.write_text(render_compliance_markdown(compliance_data), encoding="utf-8")
+    rendered_md = render_compliance_markdown(compliance_data)
+    md_path.write_text(rendered_md, encoding="utf-8")
 
-    print(render_compliance_markdown(compliance_data))
+    print(rendered_md)
     print(f"\nWrote compliance evidence -> {json_path} and {md_path}")
 
 
@@ -309,11 +312,6 @@ def cmd_notify(args: argparse.Namespace) -> None:
         print("No alerts sent (cooldown active or no channels configured).")
 
 
-from .consolidator import consolidate_fleet_audits, render_fleet_compliance_markdown
-from .licensing import load_activated_license, save_activated_license, verify_license_key
-from .policy import set_triage_policy
-
-
 def cmd_consolidate(args: argparse.Namespace) -> None:
     """Consolidate multiple workstation audit packets into master fleet report."""
     in_dir = Path(args.dir)
@@ -321,7 +319,10 @@ def cmd_consolidate(args: argparse.Namespace) -> None:
         print(f"Error: directory {in_dir} does not exist.")
         sys.exit(1)
 
-    audit_files = sorted(list(in_dir.glob("*.json")))
+    audit_files = sorted(
+        p for p in in_dir.glob("*.json")
+        if p.is_file() and not p.name.startswith(".") and p.name != "admins.json"
+    )
     if not audit_files:
         print(f"No JSON audit files found in {in_dir}")
         sys.exit(1)
@@ -684,7 +685,7 @@ def build_parser() -> argparse.ArgumentParser:
     tr_q.add_argument("--limit", type=int, default=20, help="Max endpoints to display")
     tr_q.set_defaults(func=cmd_triage)
 
-    # license (keygen and verifier)
+    # disposition (analyst verdicts)
     disp = sub.add_parser(
         "disposition",
         help="Record and review analyst verdicts on findings (never affects the evidence seal)",

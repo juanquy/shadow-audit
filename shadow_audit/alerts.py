@@ -162,7 +162,6 @@ class AlertEngine:
         # Enforce global cooldown
         if t - self._last_global < self._cfg.global_cooldown_seconds:
             return {}
-        self._last_global = t
 
         # Partition findings by highest-matching rule
         routed: Dict[str, List[Dict[str, Any]]] = {}  # channel -> findings
@@ -184,6 +183,9 @@ class AlertEngine:
             handler = self._channels.get(channel)
             if handler and handler(items, source_host):
                 counts[channel] = len(items)
+
+        if counts:
+            self._last_global = t
 
         return counts
 
@@ -290,8 +292,8 @@ def _post_json(url: str, data: dict, headers: Optional[Dict[str, str]] = None) -
     body = json.dumps(data).encode("utf-8")
     try:
         req = urllib.request.Request(url, data=body, headers=headers, method="POST")
-        urllib.request.urlopen(req, timeout=10)
-        return True
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return 200 <= getattr(resp, "status", 200) < 400
     except Exception as exc:
         print(f"[alerts] POST to {url} failed: {exc}")
         return False

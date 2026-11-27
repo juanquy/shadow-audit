@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+
+from . import __version__
 
 # Fixed namespace UUID for content-addressed AI-BOM serial generation (UUIDv5)
 AIBOM_NAMESPACE = uuid.UUID("a3b8c0e2-6f14-4d89-9a25-8e7c1f03d5b7")
@@ -107,7 +108,7 @@ def generate_aibom(
                 {
                     "vendor": "ShadowAudit",
                     "name": "shadow-audit-engine",
-                    "version": "0.2.0",
+                    "version": __version__,
                 }
             ],
             "component": {

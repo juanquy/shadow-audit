@@ -26,8 +26,12 @@ def consolidate_fleet_triage(
     workstation_audits: List[Dict[str, Any]] = []
 
     for path in audit_files:
+        if path.name.startswith(".") or path.name == "admins.json":
+            continue
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                continue
             host = data.get("host") or path.stem.replace("audit_", "")
             record = dict(data)
             record["host"] = host

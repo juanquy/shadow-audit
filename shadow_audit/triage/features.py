@@ -9,6 +9,7 @@ from ShadowAudit workstation findings across the four primary observation surfac
 """
 from __future__ import annotations
 
+import hashlib
 import math
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
@@ -86,10 +87,11 @@ class FourStreamFeatures:
                 tokens = [1, 2]
             else:
                 words = combined_text.split()
-                # Deterministic hash tokenization into vocab range [3, vocab_size - 1]
+                # Process-invariant deterministic BLAKE2b hash tokenization into [3, vocab_size - 1]
                 tokens = [1]  # BOS
                 for w in words[: max_seq_len - 2]:
-                    h = abs(hash(w)) % (vocab_size - 4) + 3
+                    digest = hashlib.blake2b(w.encode("utf-8"), digest_size=4).digest()
+                    h = int.from_bytes(digest, "big") % (vocab_size - 4) + 3
                     tokens.append(h)
                 tokens.append(2)  # EOS
 
@@ -134,7 +136,8 @@ def extract_four_stream_features(audit_data: Dict[str, Any]) -> FourStreamFeatur
         "processes": [],
     }
 
-    # --- 1. Stream 0: MCP Server Signals ---
+    # --- Single-pass feature harvesting across all 4 observation surfaces ---
+    # Stream 0: MCP
     unpinned_count = 0
     high_priv_count = 0
     plaintext_secret_count = 0
@@ -143,48 +146,7 @@ def extract_four_stream_features(audit_data: Dict[str, Any]) -> FourStreamFeatur
     total_mcp_servers = 0
     max_mcp_entropy = 0.0
 
-    # Inspect findings tagged with category 'mcp' or 'mcp_server'
-    for f in findings:
-        cat = str(f.get("category", "")).lower()
-        rule = str(f.get("rule_id", "")).upper()
-        tool = str(f.get("tool", ""))
-        evidence = str(f.get("evidence", ""))
-
-        if cat in ("mcp", "mcp_server") or rule.startswith("MCP-"):
-            stream_texts["mcp"].append(f"{rule} {tool} {evidence}".strip())
-            total_mcp_servers += 1
-            if "UNPINNED" in rule:
-                unpinned_count += 1
-            if "HIGH-PRIVILEGE" in rule or "ROOT" in rule or "ADMIN" in evidence.upper():
-                high_priv_count += 1
-            if "SECRET" in rule or "TOKEN" in rule or "KEY" in rule:
-                plaintext_secret_count += 1
-                ent = calculate_shannon_entropy(evidence)
-                if ent > max_mcp_entropy:
-                    max_mcp_entropy = ent
-            if "UNAPPROVED" in rule:
-                unapproved_server_count += 1
-            if "CUSTOM" in rule or "BASH" in tool.lower() or "NPX" in evidence.lower():
-                custom_server_count += 1
-
-    root_tool_ratio = (
-        (high_priv_count / total_mcp_servers) if total_mcp_servers > 0 else 0.0
-    )
-    # Shannon entropy normalized: typical high-entropy secrets are ~4.5 - 5.5 bits/char
-    normalized_entropy = _clamp(max_mcp_entropy / 5.5)
-
-    mcp_vector = [
-        _clamp(unpinned_count / 4.0),
-        _clamp(high_priv_count / 3.0),
-        _clamp(plaintext_secret_count / 4.0),
-        _clamp(unapproved_server_count / 4.0),
-        _clamp(root_tool_ratio),
-        _clamp(custom_server_count / 4.0),
-        _clamp(total_mcp_servers / 8.0),
-        normalized_entropy,
-    ]
-
-    # --- 2. Stream 1: Local AI Signals ---
+    # Stream 1: Local AI
     active_ports_count = 0
     ollama_active = 0.0
     vllm_active = 0.0
@@ -193,11 +155,50 @@ def extract_four_stream_features(audit_data: Dict[str, Any]) -> FourStreamFeatur
     cache_count = 0
     unapproved_local_ai = 0
 
+    # Stream 2: Extensions & Secrets
+    shadow_ext_count = 0
+    high_risk_ext = 0
+    key_openai = 0.0
+    key_anthropic = 0.0
+    key_gemini = 0.0
+    total_ext = 0
+    ext_sources: set[str] = set()
+    permission_score = 0.0
+
+    # Stream 3: Processes & Daemons
+    stoplist_count = 0
+    high_sev_proc = 0
+    med_sev_proc = 0
+    daemon_count = 0
+    background_agent = 0.0
+    policy_exception = 0.0
+    unique_proc_tools: set[str] = set()
+
     for f in findings:
         cat = str(f.get("category", "")).lower()
         rule = str(f.get("rule_id", "")).upper()
-        tool = str(f.get("tool", "")).lower()
-        evidence = str(f.get("evidence", "")).lower()
+        tool_raw = str(f.get("tool", ""))
+        tool = tool_raw.lower()
+        evidence_raw = str(f.get("evidence", ""))
+        evidence = evidence_raw.lower()
+        risk = str(f.get("risk", "")).lower()
+
+        if cat in ("mcp", "mcp_server") or rule.startswith("MCP-"):
+            stream_texts["mcp"].append(f"{rule} {tool_raw} {evidence_raw}".strip())
+            total_mcp_servers += 1
+            if "UNPINNED" in rule:
+                unpinned_count += 1
+            if "HIGH-PRIVILEGE" in rule or "ROOT" in rule or "admin" in evidence:
+                high_priv_count += 1
+            if "SECRET" in rule or "TOKEN" in rule or "KEY" in rule:
+                plaintext_secret_count += 1
+                ent = calculate_shannon_entropy(evidence_raw)
+                if ent > max_mcp_entropy:
+                    max_mcp_entropy = ent
+            if "UNAPPROVED" in rule:
+                unapproved_server_count += 1
+            if "CUSTOM" in rule or "bash" in tool or "npx" in evidence:
+                custom_server_count += 1
 
         if cat == "local_ai" or rule.startswith("LOCAL-AI-"):
             stream_texts["local_ai"].append(f"{rule} {tool} {evidence}".strip())
@@ -211,47 +212,21 @@ def extract_four_stream_features(audit_data: Dict[str, Any]) -> FourStreamFeatur
                     custom_ports += 1
             if "CLI" in rule:
                 cli_agent_count += 1
-            if "CACHE" in rule or "WEIGHTS" in evidence or "HUB" in evidence:
+            if "CACHE" in rule or "weights" in evidence or "hub" in evidence:
                 cache_count += 1
             unapproved_local_ai += 1
 
-    local_ai_vector = [
-        _clamp(active_ports_count / 3.0),
-        ollama_active,
-        vllm_active,
-        _clamp(custom_ports / 2.0),
-        _clamp(cli_agent_count / 4.0),
-        _clamp(cache_count / 3.0),
-        _clamp(cache_count / 3.0),  # weight directories
-        _clamp(unapproved_local_ai / 5.0),
-    ]
-
-    # --- 3. Stream 2: Extensions & Secrets Signals ---
-    shadow_ext_count = 0
-    high_risk_ext = 0
-    key_openai = 0.0
-    key_anthropic = 0.0
-    key_gemini = 0.0
-    total_ext = 0
-    profiles_audited = 1  # baseline default profile
-    permission_score = 0.0
-
-    for f in findings:
-        cat = str(f.get("category", "")).lower()
-        rule = str(f.get("rule_id", "")).upper()
-        tool = str(f.get("tool", "")).lower()
-        evidence = str(f.get("evidence", "")).lower()
-
         if (
-            cat in ("extension", "browser_extension", "api_key", "secret", "env_var")
+            cat in ("extension", "browser_extension", "environment", "api_key", "secret", "env_var")
             or rule.startswith("EXT-")
             or rule.startswith("ENV-")
         ):
             stream_texts["extensions"].append(f"{rule} {tool} {evidence}".strip())
             total_ext += 1
+            ext_sources.add(cat or rule.split("-")[0].lower())
             if "EXT-" in rule or cat in ("extension", "browser_extension"):
                 shadow_ext_count += 1
-                if f.get("risk") in ("high", "critical"):
+                if risk in ("high", "critical"):
                     high_risk_ext += 1
                     permission_score += 0.4
             if "OPENAI" in rule or "sk-" in evidence or "openai" in tool:
@@ -264,35 +239,15 @@ def extract_four_stream_features(audit_data: Dict[str, Any]) -> FourStreamFeatur
                 key_gemini = 1.0
                 permission_score += 0.4
 
-    ext_vector = [
-        _clamp(shadow_ext_count / 4.0),
-        _clamp(high_risk_ext / 2.0),
-        key_openai,
-        key_anthropic,
-        key_gemini,
-        _clamp(total_ext / 6.0),
-        _clamp(profiles_audited / 3.0),
-        _clamp(permission_score),
-    ]
-
-    # --- 4. Stream 3: Processes & Daemons Signals ---
-    stoplist_count = 0
-    high_sev_proc = 0
-    daemon_count = 0
-    background_agent = 0.0
-    policy_exception = 0.0
-
-    for f in findings:
-        cat = str(f.get("category", "")).lower()
-        rule = str(f.get("rule_id", "")).upper()
-        tool = str(f.get("tool", "")).lower()
-        evidence = str(f.get("evidence", "")).lower()
-
-        if cat in ("process", "daemon", "agent", "runtime") or rule.startswith("PROC-"):
+        if cat in ("process", "processes", "daemon", "agent", "runtime") or rule.startswith(("PROC-", "PROCESS-")):
             stream_texts["processes"].append(f"{rule} {tool} {evidence}".strip())
             stoplist_count += 1
-            if f.get("risk") in ("high", "critical"):
+            if tool:
+                unique_proc_tools.add(tool)
+            if risk in ("high", "critical"):
                 high_sev_proc += 1
+            elif risk == "medium":
+                med_sev_proc += 1
             if "daemon" in evidence or "systemd" in evidence or "service" in evidence:
                 daemon_count += 1
             if any(agent in tool for agent in ["aider", "claw", "cline", "claude", "goose"]):
@@ -300,14 +255,52 @@ def extract_four_stream_features(audit_data: Dict[str, Any]) -> FourStreamFeatur
             if "EXCEPTION" in rule or "VIOLATION" in rule:
                 policy_exception = 1.0
 
+    root_tool_ratio = (
+        (high_priv_count / total_mcp_servers) if total_mcp_servers > 0 else 0.0
+    )
+    normalized_entropy = _clamp(max_mcp_entropy / 5.5)
+
+    mcp_vector = [
+        _clamp(unpinned_count / 4.0),
+        _clamp(high_priv_count / 3.0),
+        _clamp(plaintext_secret_count / 4.0),
+        _clamp(unapproved_server_count / 4.0),
+        _clamp(root_tool_ratio),
+        _clamp(custom_server_count / 4.0),
+        _clamp(total_mcp_servers / 8.0),
+        normalized_entropy,
+    ]
+
+    local_ai_vector = [
+        _clamp(active_ports_count / 3.0),
+        ollama_active,
+        vllm_active,
+        _clamp(custom_ports / 2.0),
+        _clamp(cli_agent_count / 4.0),
+        _clamp(cache_count / 3.0),
+        _clamp((active_ports_count + cli_agent_count) / 5.0),
+        _clamp(unapproved_local_ai / 5.0),
+    ]
+
+    ext_vector = [
+        _clamp(shadow_ext_count / 4.0),
+        _clamp(high_risk_ext / 2.0),
+        key_openai,
+        key_anthropic,
+        key_gemini,
+        _clamp(total_ext / 6.0),
+        _clamp(len(ext_sources) / 3.0),
+        _clamp(permission_score),
+    ]
+
     proc_vector = [
         _clamp(stoplist_count / 4.0),
         _clamp(high_sev_proc / 2.0),
         _clamp(daemon_count / 3.0),
-        _clamp(high_sev_proc / 3.0),  # duration / severity score
+        _clamp(med_sev_proc / 4.0),
         background_agent,
-        _clamp(high_sev_proc * 0.25),  # estimated memory pressure
-        _clamp((stoplist_count + daemon_count) / 6.0),  # network / socket activity
+        _clamp(len(unique_proc_tools) / 4.0),
+        _clamp((stoplist_count + daemon_count) / 6.0),
         policy_exception,
     ]
 

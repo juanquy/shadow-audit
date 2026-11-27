@@ -12,17 +12,20 @@ block_cipher = None
 # Root directory of the repository
 ROOT_DIR = os.path.abspath(SPECPATH)
 
-# Bundled data directories
+# Bundled data directories (strictly customer-safe assets; vendor cloudflare/scripts excluded)
 datas = [
     (os.path.join(ROOT_DIR, 'config'), 'config'),
     (os.path.join(ROOT_DIR, 'inventory'), 'inventory'),
     (os.path.join(ROOT_DIR, 'dashboard'), 'dashboard'),
-    (os.path.join(ROOT_DIR, 'deploy'), 'deploy'),
-    # NOTE: scripts/ is intentionally NOT bundled. It contains vendor-only tooling
-    # (scripts/issue_license.py) that must never ship to customers.
+    (os.path.join(ROOT_DIR, 'deploy', 'intune'), os.path.join('deploy', 'intune')),
+    (os.path.join(ROOT_DIR, 'deploy', 'jamf'), os.path.join('deploy', 'jamf')),
+    (os.path.join(ROOT_DIR, 'deploy', 'ansible'), os.path.join('deploy', 'ansible')),
+    (os.path.join(ROOT_DIR, 'deploy', 'server'), os.path.join('deploy', 'server')),
+    # NOTE: scripts/ and deploy/cloudflare/ are intentionally NOT bundled.
+    # They contain vendor-only license issuance and billing webhook code.
 ]
 
-# Hidden imports to ensure all dynamic submodules are packaged
+# Hidden imports to ensure all dynamic / lazy-imported submodules are packaged
 hiddenimports = [
     'yaml',
     'psutil',
@@ -40,10 +43,21 @@ hiddenimports = [
     'shadow_audit.alerts',
     'shadow_audit.generator',
     'shadow_audit.reporting',
+    'shadow_audit.server',
+    'shadow_audit.auth',
     'shadow_audit.monitors.process_monitor',
     'shadow_audit.monitors.mcp_monitor',
     'shadow_audit.monitors.local_ai_monitor',
     'shadow_audit.monitors.extension_monitor',
+    'shadow_audit.monitors.live_watcher',
+    'shadow_audit.triage',
+    'shadow_audit.triage.consolidator',
+    'shadow_audit.triage.engine',
+    'shadow_audit.triage.features',
+    'shadow_audit.triage.gate',
+    'shadow_audit.triage.model',
+    'shadow_audit.triage.neural_core',
+    'shadow_audit.triage.train',
 ]
 
 # Excluded packages to minimize binary size (< 35 MB SLA)

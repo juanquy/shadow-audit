@@ -194,14 +194,18 @@ class DispositionStore:
         worth building (proposal §7). Low disagreement means the severity rubric already
         captures analyst judgement and a model would add risk without adding signal.
         """
-        current = list(self.latest().values())
+        all_records = self.load()
+        latest_map: Dict[str, Disposition] = {}
+        for d in all_records:
+            latest_map[d.fingerprint] = d
+        current = list(latest_map.values())
         by_verdict = {v: sum(1 for d in current if d.verdict == v) for v in VERDICTS}
         decided = [d for d in current if d.is_decided]
         disagreements = [d for d in decided if d.disagrees_with_rule]
 
         rate = (len(disagreements) / len(decided)) if decided else None
         return {
-            "total_records": len(self.load()),
+            "total_records": len(all_records),
             "unique_findings": len(current),
             "by_verdict": by_verdict,
             "decided": len(decided),

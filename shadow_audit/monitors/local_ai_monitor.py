@@ -7,7 +7,6 @@ Detects:
 """
 from __future__ import annotations
 
-import os
 import shutil
 import socket
 from dataclasses import dataclass

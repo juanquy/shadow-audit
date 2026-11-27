@@ -29,6 +29,8 @@ def load_training_data_from_store(
     audits: List[Dict[str, Any]] = []
     if drops_path.exists():
         for p in sorted(drops_path.glob("*.json")):
+            if p.name.startswith(".") or p.name == "admins.json":
+                continue
             try:
                 data = json.loads(p.read_text(encoding="utf-8"))
                 audits.append(data)
@@ -154,7 +156,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("\n[INFO] No labelled samples discovered from human dispositions.")
         print("To generate training labels:")
         print("  1. Run `shadow_audit disposition list`")
-        print("  2. Record analyst decisions via `shadow_audit disposition set --fingerprint <FP> --verdict confirmed_finding --analyst <YOU>`")
+        print("  2. Record analyst decisions via `shadow_audit disposition set --fingerprint <FP> --verdict true_violation --analyst <YOU>`")
         print("  3. Re-run `shadow_audit triage train`")
         return 0
 
