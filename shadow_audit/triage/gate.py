@@ -22,7 +22,7 @@ from shadow_audit.disposition import DispositionStore, VERDICTS, DECIDED_VERDICT
 
 @dataclass
 class ReadinessReport:
-    """Readiness assessment for AXIOM Fleet Triage activation."""
+    """Readiness assessment separating day-1 pre-trained inference from custom local retraining."""
 
     is_ready: bool
     readiness_score: float
@@ -37,10 +37,18 @@ class ReadinessReport:
     class_distribution: Dict[str, int]
     reasons: List[str]
     unlocked_features: List[str] = field(default_factory=list)
+    inference_ready: bool = True
+    training_ready: Optional[bool] = None
+
+    def __post_init__(self) -> None:
+        if self.training_ready is None:
+            self.training_ready = self.is_ready
 
     def to_dict(self) -> Dict[str, Any]:
         return {
             "is_ready": self.is_ready,
+            "inference_ready": self.inference_ready,
+            "training_ready": bool(self.training_ready),
             "readiness_score": round(self.readiness_score, 4),
             "endpoints": {
                 "current": self.endpoints_count,
@@ -224,12 +232,14 @@ class ReadinessGate:
             "Deterministic Rule Discovery",
             "CycloneDX AI-BOM",
             "ISO 42001 Cryptographic Seal (v2)",
+            "AXIOM Multi-Stream Fleet Triage",
+            "AXIOM Pre-Trained Dual-Model Triage (Shadow AI + Endpoint CVE — All Tiers)",
+            "Attribution Explainability Visualizer",
         ]
         if is_ready:
             unlocked.extend([
-                "AXIOM Multi-Stream Fleet Triage",
-                "Hardware-Accelerated Slot-Attention (GPU/CPU)",
-                "Attribution Explainability Visualizer",
+                "Custom On-Premise AXIOM Retraining (BYOD)",
+                "Hardware-Accelerated Slot-Attention Fine-Tuning (GPU/CPU)",
             ])
 
         return ReadinessReport(
@@ -246,6 +256,8 @@ class ReadinessGate:
             class_distribution=distribution,
             reasons=reasons,
             unlocked_features=unlocked,
+            inference_ready=True,
+            training_ready=is_ready,
         )
 
 

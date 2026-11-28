@@ -26,7 +26,7 @@ def test_consolidate_fleet_with_triage_pending(tmp_path):
         encoding="utf-8",
     )
 
-    # Empty disposition store means readiness is pending
+    # Explicit force_triage=False checks the custom retraining gate (500 hosts / 2k dispositions)
     disp_file = tmp_path / "dispositions.jsonl"
     out_dir = tmp_path / "out"
 
@@ -34,11 +34,25 @@ def test_consolidate_fleet_with_triage_pending(tmp_path):
         [audit1],
         disposition_store_path=disp_file,
         out_dir=out_dir,
+        force_triage=False,
     )
 
     assert triage_data["status"] == "READINESS_PENDING"
     assert triage_data["is_ready"] is False
+    assert triage_data["inference_ready"] is True
+    assert triage_data["training_ready"] is False
     assert (out_dir / "triage_readiness.json").exists()
+
+    # Default Day-1 behavior runs pre-trained dual-model inference immediately on all tiers
+    day1_out = tmp_path / "day1_out"
+    day1_data = consolidate_fleet_triage(
+        [audit1],
+        disposition_store_path=disp_file,
+        out_dir=day1_out,
+    )
+    assert day1_data["status"] == "ACTIVE"
+    assert (day1_out / "analyst_queue.json").exists()
+    assert (day1_out / "cve_triage_queue.json").exists()
 
 
 def test_consolidate_fleet_with_forced_triage_generates_queue(tmp_path):

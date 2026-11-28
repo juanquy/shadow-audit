@@ -24,6 +24,7 @@ def generate_aibom(
     browser_extensions: List[Any],
     process_findings: List[Dict[str, Any]],
     timestamp: Optional[str] = None,
+    software_assets: Optional[List[Any]] = None,
 ) -> Dict[str, Any]:
     """Emit CycloneDX ML-BOM style JSON document for the endpoint."""
     bom_timestamp = timestamp or CANONICAL_AIBOM_TIMESTAMP
@@ -92,6 +93,37 @@ def generate_aibom(
                 {"name": "governance:risk", "value": str(proc.get("risk", "medium"))},
             ],
         })
+
+    # 5. Optional Software & Runtime Version Assets (Read-Only CVE Inventory)
+    if software_assets:
+        sorted_assets = sorted(
+            software_assets,
+            key=lambda a: (
+                str(getattr(a, "vendor", a.get("vendor", "")) if isinstance(a, dict) else getattr(a, "vendor", "")).lower(),
+                str(getattr(a, "product", a.get("product", "")) if isinstance(a, dict) else getattr(a, "product", "")).lower(),
+                str(getattr(a, "version", a.get("version", "")) if isinstance(a, dict) else getattr(a, "version", "")),
+            ),
+        )
+        for asset in sorted_assets:
+            vendor = str(asset.get("vendor", "") if isinstance(asset, dict) else getattr(asset, "vendor", ""))
+            product = str(asset.get("product", "") if isinstance(asset, dict) else getattr(asset, "product", ""))
+            version = str(asset.get("version", "") if isinstance(asset, dict) else getattr(asset, "version", ""))
+            asset_type = str(asset.get("asset_type", "library") if isinstance(asset, dict) else getattr(asset, "asset_type", "library"))
+            port = int(asset.get("listening_port", 0) if isinstance(asset, dict) else getattr(asset, "listening_port", 0))
+            c_type = "library" if asset_type in ("python_lib", "mcp_package") else "application"
+            slug = f"{vendor}:{product}:{version}".lower().replace(" ", "-")
+            components.append({
+                "type": c_type,
+                "bom-ref": f"runtime:{slug}",
+                "name": product,
+                "group": vendor or "Endpoint Runtime",
+                "version": version,
+                "description": f"Read-only {asset_type} inventory ({vendor} {product} {version})",
+                "properties": [
+                    {"name": "runtime:asset_type", "value": asset_type},
+                    {"name": "runtime:listening_port", "value": str(port)},
+                ],
+            })
 
     # Content-addressed serial number derived from canonical components
     canonical_components = json.dumps(components, sort_keys=True)

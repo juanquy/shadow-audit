@@ -995,26 +995,26 @@
     </tbody>
   </table>
 
-  <!-- AXIOM Multi-Stream Fleet Triage (Enterprise Console) -->
+  <!-- AXIOM Dual-Model Triage (All Tiers: Shadow AI + Endpoint CVE) -->
   <section class="axiom-card" id="axiom-section">
     <div class="axiom-header">
       <div class="axiom-title-group">
         <h2>
-          <span>🛡️ AXIOM Multi-Stream Fleet Triage</span>
-          <span class="badge hardware" id="axiom-hw-badge">AUTO (GPU / CPU SIMD)</span>
+          <span>🛡️ AXIOM Dual-Model Triage (All Tiers)</span>
+          <span class="badge hardware" id="axiom-hw-badge">AUTO (ONNX SIDECAR / CPU SIMD)</span>
         </h2>
-        <p>Object-Centric Continuous Thought Machine (CTM) • Corroboration across 4 Workstation Monitors</p>
+        <p>Model 1: 4-Stream Shadow AI &amp; MCP (<code>shadow_audit</code>) • Model 2: 3-Stream Active CVE Exploitation (<code>cve_triage</code>)</p>
       </div>
       <div style="text-align: right; font-size: 0.82rem; color: var(--text-secondary);">
         <div>Engine: <code style="color: var(--accent-purple);" id="axiom-engine-ver">axiom-ctm-v1.0</code></div>
-        <div>Provenance: <code id="axiom-sha">e4a17c29b8f0</code></div>
+        <div>Provenance: <code id="axiom-sha">e4a17c29b8f0</code> • OOD Drift: <code id="axiom-ood-summary" style="color: #34d399;">0 flags</code></div>
       </div>
     </div>
 
     <!-- Readiness Gate Progress Meter -->
     <div class="readiness-container" id="axiom-readiness-panel">
       <div class="readiness-header">
-        <span>Fleet Training Readiness Gate (&ge; 500 Endpoints, &ge; 2k Dispositions)</span>
+        <span>Pre-Trained Inference: <strong style="color: #34d399;">ACTIVE DAY 1</strong> • Custom BYOD Retraining Gate (&ge; 500 Endpoints, &ge; 2k Dispositions)</span>
         <strong id="readiness-pct">0.0% PENDING</strong>
       </div>
       <div class="readiness-progress-bg">
@@ -1104,6 +1104,27 @@
       </thead>
       <tbody id="triage-body">
         <tr><td colspan="6" style="text-align: center; color: var(--text-secondary);">Loading AXIOM triage queue...</td></tr>
+      </tbody>
+    </table>
+
+    <!-- Prioritized Endpoint CVE Triage Queue Table (cve_triage_queue.json) -->
+    <div class="section-header" style="margin-top: 1.5rem;">
+      <span class="section-title">Endpoint CVE Active-Exploitation Triage Queue (cve_triage_queue.json)</span>
+      <span class="section-meta" id="cve-queue-count">0 CISA KEV candidates</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 150px;">Host</th>
+          <th style="width: 135px;">CVE ID</th>
+          <th style="width: 190px;">Asset / Port</th>
+          <th style="width: 145px;">P(Breach) / Conf</th>
+          <th style="width: 155px;">Verdict &amp; Calibration</th>
+          <th>Forensic CVE Attribution</th>
+        </tr>
+      </thead>
+      <tbody id="cve-triage-body">
+        <tr><td colspan="6" style="text-align: center; color: var(--text-secondary);">Loading CISA KEV &amp; AXIOM CVE triage queue...</td></tr>
       </tbody>
     </table>
   </section>
@@ -2189,8 +2210,9 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
           bomTbody.innerHTML = "<tr><td colspan='4' style='text-align:center; color:var(--text-secondary);'>No ai_bom.json found.</td></tr>";
         }
 
-        // 4. Fetch AXIOM Triage Queue & Readiness
+        // 4. Fetch AXIOM Dual-Model Triage Queues & Readiness
         let triageQueue = null;
+        let cveQueue = null;
         let triageReadiness = null;
         try {
           const resQ = await fetch("analyst_queue.json", opts);
@@ -2198,11 +2220,16 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
         } catch (_) {}
 
         try {
+          const resCve = await fetch("cve_triage_queue.json", opts);
+          if (resCve.ok) cveQueue = await resCve.json();
+        } catch (_) {}
+
+        try {
           const resR = await fetch("triage_readiness.json", opts);
           if (resR.ok) triageReadiness = await resR.json();
         } catch (_) {}
 
-        populateAxiomSection(triageQueue, triageReadiness, auditData);
+        populateAxiomSection(triageQueue, triageReadiness, auditData, cveQueue);
 
         document.getElementById("footer-status").textContent = "Telemetry synchronised";
       } catch (err) {
@@ -2210,10 +2237,11 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
       }
     }
 
-    function populateAxiomSection(queue, readiness, auditData) {
+    function populateAxiomSection(queue, readiness, auditData, cveQueue) {
       const hwBadge = document.getElementById("axiom-hw-badge");
       const engineVer = document.getElementById("axiom-engine-ver");
       const engineSha = document.getElementById("axiom-sha");
+      const oodSummary = document.getElementById("axiom-ood-summary");
       const triageBody = document.getElementById("triage-body");
       const queueCount = document.getElementById("triage-queue-count");
 
@@ -2305,6 +2333,7 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
         const tr = document.createElement("tr");
         const v = (it.verdict || "MONITOR").toLowerCase();
         const score = (it.escalation_score || 0.0).toFixed(2);
+        const confPct = typeof it.confidence === "number" ? `${Math.round(it.confidence * 100)}%` : "";
         const w = it.attention_weights || { mcp: 0.25, local_ai: 0.25, extensions: 0.25, processes: 0.25 };
 
         const mcpW = Math.round((w.mcp || 0.25) * 100);
@@ -2312,10 +2341,19 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
         const extW = Math.round((w.extensions || 0.25) * 100);
         const procW = Math.round((w.processes || 0.25) * 100);
 
+        let calBadges = "";
+        if (it.is_ood) {
+          calBadges += `<div style="margin-top:0.25rem;"><span class="badge escalated" title="${escapeHtml(it.decision_reason || 'ABSTAIN_OOD_DRIFT')}">Novel / OOD Telemetry</span></div>`;
+        } else if (it.abstain) {
+          calBadges += `<div style="margin-top:0.25rem;"><span class="badge needs_review" title="${escapeHtml(it.decision_reason || 'CONFORMAL_ABSTAIN')}">Borderline — Conformal Abstention</span></div>`;
+        }
+
         tr.innerHTML = 
           `<td style="font-family:ui-monospace, monospace; color:#64748b;">#${idx + 1}</td>` +
           `<td><strong>${escapeHtml(it.host)}</strong></td>` +
-          `<td><span style="font-family:ui-monospace, monospace; font-weight:700; color:var(--text-primary);">${score}</span></td>` +
+          `<td><span style="font-family:ui-monospace, monospace; font-weight:700; color:var(--text-primary);">${score}</span>` +
+            (confPct ? `<div style="font-size:0.72rem; color:#94a3b8;">Conf: ${confPct}</div>` : "") +
+          `</td>` +
           `<td>
             <div class="attention-proportional-bar" title="MCP: ${mcpW}%, LocalAI: ${localW}%, Ext: ${extW}%, Proc: ${procW}%">
               <div class="attention-segment fill-mcp" style="width: ${mcpW}%;"></div>
@@ -2324,11 +2362,54 @@ sudo launchctl load -w /Library/LaunchDaemons/com.virgee.shadowaudit.plist</span
               <div class="attention-segment fill-proc" style="width: ${procW}%;"></div>
             </div>
           </td>` +
-          `<td><span class="badge ${v}">${(it.verdict || "MONITOR").toUpperCase()}</span></td>` +
+          `<td><span class="badge ${v}">${escapeHtml((it.verdict || "MONITOR").toUpperCase())}</span>${calBadges}</td>` +
           `<td style="font-size:0.82rem; color:#cbd5e1;">${escapeHtml(it.forensic_explanation || "")}</td>`;
 
         triageBody.appendChild(tr);
       });
+
+      // Populate CVE Triage Queue & OOD drift summary
+      const cveBody = document.getElementById("cve-triage-body");
+      const cveCountEl = document.getElementById("cve-queue-count");
+      const shadowOod = (queue && queue.summary && queue.summary.ood_flags) || 0;
+      const cveOod = (cveQueue && cveQueue.summary && cveQueue.summary.ood_flags) || 0;
+      const totalOod = shadowOod + cveOod;
+      if (oodSummary) {
+        oodSummary.textContent = `${totalOod} flag${totalOod === 1 ? "" : "s"}`;
+        oodSummary.style.color = totalOod > 0 ? "var(--accent-amber)" : "#34d399";
+      }
+
+      if (cveBody && cveCountEl) {
+        cveBody.innerHTML = "";
+        const cveItems = (cveQueue && cveQueue.items) ? cveQueue.items : [];
+        cveCountEl.textContent = `${cveItems.length} CISA KEV candidate(s) evaluated`;
+        if (cveItems.length === 0) {
+          cveBody.innerHTML = "<tr><td colspan='6' style='text-align:center; color:#34d399;'>No vulnerable CISA KEV software versions detected across consolidated endpoints.</td></tr>";
+        } else {
+          cveItems.forEach((ci) => {
+            const tr = document.createElement("tr");
+            const vUpper = String(ci.verdict || "BENIGN").toUpperCase();
+            const badgeCls = vUpper === "ACTIVE_BREACH" ? "high" : (vUpper === "MANUAL_REVIEW" ? "medium" : "clean");
+            let subBadge = "";
+            if (ci.is_ood) {
+              subBadge = `<div style="margin-top:0.25rem;"><span class="badge escalated">Novel / OOD Drift</span></div>`;
+            } else if (ci.abstain) {
+              subBadge = `<div style="margin-top:0.25rem;"><span class="badge needs_review">Conformal Abstention</span></div>`;
+            }
+            const breachPct = `${Math.round((ci.active_breach_prob || 0) * 100)}%`;
+            const confPct = `${Math.round((ci.confidence || 0) * 100)}%`;
+            tr.innerHTML =
+              `<td><strong>${escapeHtml(ci.host || "")}</strong></td>` +
+              `<td><code style="color:var(--accent-blue); font-weight:600;">${escapeHtml(ci.cve_id || "")}</code></td>` +
+              `<td style="font-size:0.82rem;">${escapeHtml(ci.vendor || "")} <strong>${escapeHtml(ci.product || "")}</strong> <span style="color:#94a3b8;">v${escapeHtml(ci.version || "")}</span>` +
+                `<div style="font-size:0.72rem; color:#64748b;">Port: ${ci.port ? escapeHtml(String(ci.port)) : "local"}</div></td>` +
+              `<td style="font-family:ui-monospace, monospace; font-size:0.8rem;"><strong>${breachPct}</strong> <span style="color:#94a3b8;">(conf ${confPct})</span></td>` +
+              `<td><span class="badge ${badgeCls}">${escapeHtml(vUpper)}</span>${subBadge}</td>` +
+              `<td style="font-size:0.8rem; color:#cbd5e1;">${escapeHtml(ci.forensic_summary || "")}</td>`;
+            cveBody.appendChild(tr);
+          });
+        }
+      }
     }
 
     function escapeHtml(str) {

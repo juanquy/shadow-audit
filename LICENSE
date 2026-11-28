@@ -29,12 +29,15 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-2. ENTERPRISE COMMERCIAL FEATURES (VIRGEE COMMERCIAL SOFTWARE LICENSE)
----------------------------------------------------------------------
+2. COMMERCIAL APPLIANCE & OPTIONAL AXIOM SIDECAR BUNDLES
+--------------------------------------------------------
 The Central Governance Appliance (`shadow_audit.server`), Multi-Workstation Fleet
-Consolidation (`shadow_audit.consolidator`), AXIOM Enterprise Neural Slot-Attention Triage
-and Retraining (`shadow_audit.triage`), and MDM Fleet Packaging tools (`deploy/`) are
-proprietary commercial software.
+Consolidation (`shadow_audit.consolidator`), On-Premise Custom Retraining (`shadow_audit.triage.train`),
+and MDM Fleet Packaging tools (`deploy/`) are governed by the Virgee Commercial Software License.
+Pre-trained AXIOM Dual-Model Triage inference (`shadow_audit` + `cve_triage`) is enabled across
+all tiers (Community evaluation, Startup, Growth, Enterprise, and Partner). External `axiom-engine`
+ONNX model bundles run as an optional air-gapped local sidecar and remain subject to their
+respective bundle license terms (no `axiom_engine` source code is vendored into the MIT scanner).
 
 Usage of these enterprise components requires an authorized, cryptographically signed
 offline Ed25519 license key (`SA2`) or an active commercial subscription issued by

@@ -253,10 +253,25 @@ class DispositionStore:
                     f"{f.get('rule_id', '')} {f.get('tool', '')} {f.get('evidence', '')}".strip()
                 )
 
+            streams_joined = {k: " ".join(v) for k, v in sorted(streams.items())}
+            ext_parts = [
+                streams_joined.get(k, "")
+                for k in ("browser_extension", "environment", "env_var", "extensions")
+                if streams_joined.get(k)
+            ]
+            proc_parts = [
+                streams_joined.get(k, "")
+                for k in ("process", "processes")
+                if streams_joined.get(k)
+            ]
             rows.append(
                 {
                     "host": host,
-                    "streams": {k: " ".join(v) for k, v in sorted(streams.items())},
+                    "streams": streams_joined,
+                    "mcp_stream": streams_joined.get("mcp") or "clean",
+                    "local_ai_stream": streams_joined.get("local_ai") or "clean",
+                    "extensions_stream": " ".join(ext_parts) if ext_parts else "clean",
+                    "processes_stream": " ".join(proc_parts) if proc_parts else "clean",
                     "label": 1 if any(d.analyst_escalates for d in decided) else 0,
                     "n_findings": len(findings),
                     "n_decided": len(decided),

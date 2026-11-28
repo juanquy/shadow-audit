@@ -81,13 +81,23 @@ def load_activated_license(path: Optional[str] = None) -> Optional[LicenseInfo]:
 class LicenseInfo:
     license_id: str
     company_name: str
-    tier: str  # "startup" (25) | "growth" (100) | "enterprise" | "partner"
+    tier: str  # "community" (5) | "startup" (25) | "growth" (100) | "enterprise" | "partner"
     seat_limit: int
     expires_at: str
     is_valid: bool
     status_message: str
     key_version: str = "SA2"
     algorithm: str = "ed25519"
+
+    @property
+    def allows_axiom_triage(self) -> bool:
+        """Pre-trained AXIOM Dual-Model Triage (Shadow AI + CVE) is unlocked across all tiers."""
+        return self.tier != "invalid"
+
+    @property
+    def allows_custom_retraining(self) -> bool:
+        """On-premise custom AXIOM retraining is unlocked for valid commercial licenses or evaluation."""
+        return self.tier in ("community", "startup", "growth", "enterprise", "partner")
 
 
 # ------------------------------------------------------------------------------------

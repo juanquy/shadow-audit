@@ -386,6 +386,24 @@ class ShadowAuditServerHandler(SimpleHTTPRequestHandler):
             self._send_json_response({"error": "No queue generated yet. Run consolidation with triage."}, status=HTTPStatus.NOT_FOUND)
             return
 
+        # API: AXIOM Endpoint CVE Triage Queue (Protected)
+        if path == "/api/cve-queue":
+            if not self._is_authenticated():
+                self._send_json_response({"error": "Unauthorized: Console administrator token required"}, status=HTTPStatus.UNAUTHORIZED)
+                return
+            cve_file = OUTPUT_DIR / "cve_triage_queue.json"
+            if not cve_file.exists():
+                cve_file = DASHBOARD_DIR / "cve_triage_queue.json"
+            if cve_file.exists():
+                try:
+                    data = json.loads(cve_file.read_text(encoding="utf-8"))
+                    self._send_json_response(data)
+                    return
+                except Exception:
+                    pass
+            self._send_json_response({"error": "No CVE triage queue generated yet. Run consolidation."}, status=HTTPStatus.NOT_FOUND)
+            return
+
         # API: AXIOM Training Readiness Meter (Protected)
         if path == "/api/readiness":
             if not self._is_authenticated():
@@ -800,9 +818,10 @@ fi
                 json.dumps(fleet_evidence_view, indent=2), encoding="utf-8"
             )
 
-            queue_json = OUTPUT_DIR / "analyst_queue.json"
-            if queue_json.exists():
-                (DASHBOARD_DIR / "analyst_queue.json").write_text(queue_json.read_text(encoding="utf-8"), encoding="utf-8")
+            for sync_name in ("analyst_queue.json", "cve_triage_queue.json", "triage_readiness.json"):
+                src_sync = OUTPUT_DIR / sync_name
+                if src_sync.exists():
+                    (DASHBOARD_DIR / sync_name).write_text(src_sync.read_text(encoding="utf-8"), encoding="utf-8")
 
             try:
                 APPLIANCE_DB.record_consolidation(

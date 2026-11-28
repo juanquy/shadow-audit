@@ -25,6 +25,7 @@ from .compliance import build_compliance_evidence, render_compliance_markdown
 from .consolidator import consolidate_fleet_audits, render_fleet_compliance_markdown
 from .generator import generate_watcher
 from .licensing import load_activated_license, save_activated_license, verify_license_key
+from .monitors.cve_monitor import CVEMonitor
 from .monitors.extension_monitor import ExtensionAndEnvMonitor
 from .monitors.local_ai_monitor import LocalAIMonitor
 from .monitors.mcp_monitor import MCPMonitor
@@ -66,9 +67,14 @@ def execute_full_audit(policy: Policy, inventory: Dict[str, Any]) -> tuple[Dict[
     ext_mon = ExtensionAndEnvMonitor(approved_extensions=approved_names)
     extensions, ext_findings = ext_mon.scan()
 
+    # 5. Read-only CVE / runtime software version inventory
+    cve_mon = CVEMonitor()
+    cve_assets = cve_mon.scan(mcp_servers=mcp_servers)
+
     # Aggregate all findings
     all_findings = proc_findings + mcp_findings + local_findings + ext_findings
     audit_results = build_results(all_findings, company=company, host=host)
+    audit_results["cve_inventory"] = [a.to_dict() for a in cve_assets]
 
     # Generate CycloneDX AI-BOM
     aibom_data = generate_aibom(
@@ -78,6 +84,7 @@ def execute_full_audit(policy: Policy, inventory: Dict[str, Any]) -> tuple[Dict[
         local_services=local_services,
         browser_extensions=extensions,
         process_findings=proc_findings,
+        software_assets=cve_assets,
     )
     audit_results["aibom"] = aibom_data
 
@@ -377,10 +384,12 @@ def cmd_consolidate(args: argparse.Namespace) -> None:
 
     if do_triage:
         from .triage import consolidate_fleet_triage
+        # Pre-trained AXIOM dual-model inference (`shadow_audit` + `cve_triage`) runs on Day 1 across all tiers
+        require_gate = getattr(args, "require_training_gate", False)
         triage_res = consolidate_fleet_triage(
             audit_files,
             out_dir=out_dir,
-            force_triage=getattr(args, "force_triage", False),
+            force_triage=not require_gate or getattr(args, "force_triage", False),
         )
         fleet_data["triage"] = triage_res
 
@@ -401,13 +410,18 @@ def cmd_consolidate(args: argparse.Namespace) -> None:
 
     if "triage" in fleet_data:
         tr = fleet_data["triage"]
-        print(f"\nAXIOM Enterprise Triage: {tr['status']} (Ready: {tr['is_ready']})")
+        print(f"\nAXIOM Dual-Model Triage: {tr['status']} (Inference Ready: True | Custom Retraining Ready: {tr['is_ready']})")
         if tr["status"] == "ACTIVE":
-            print(f"  Execution Provider: {tr['execution_provider'].upper()}")
+            print(f"  Shadow AI Provider:  {tr['execution_provider'].upper()}")
             print(f"  Escalated Endpoints: {tr['escalated_count']} | Needs Review: {tr['needs_review_count']}")
             print(f"  Analyst Queue File:  {out_dir / 'analyst_queue.json'}")
+            cve_sum = tr.get("cve_summary") or {}
+            print(f"  CVE Triage Provider: {str(tr.get('cve_execution_provider', 'kev-local-fallback')).upper()}")
+            print(f"  CVE Candidates:      {cve_sum.get('total_candidates', 0)} "
+                  f"(Active Breach: {cve_sum.get('active_breach', 0)}, Manual Review: {cve_sum.get('manual_review', 0)})")
+            print(f"  CVE Queue File:      {out_dir / 'cve_triage_queue.json'}")
         else:
-            print(f"  Readiness Progress:  {tr['readiness_score']:.1%}")
+            print(f"  Retraining Progress: {tr['readiness_score']:.1%}")
             for r in tr.get("reasons", []):
                 print(f"    - {r}")
 
@@ -443,8 +457,28 @@ def cmd_triage(args: argparse.Namespace) -> None:
         epochs = getattr(args, "epochs", 15)
         lr = getattr(args, "lr", 0.05)
         out_weights = Path(getattr(args, "out", "audit_output/axiom_weights.json"))
+        force_train = getattr(args, "force", False)
 
-        print("=== AXIOM Enterprise Triage: Training Model Weights ===")
+        if not force_train:
+            audits_for_gate = []
+            if drops_dir.exists():
+                for p in sorted(drops_dir.glob("*.json")):
+                    if not p.name.startswith(".") and p.name != "admins.json":
+                        try:
+                            audits_for_gate.append(json.loads(p.read_text(encoding="utf-8")))
+                        except Exception:
+                            pass
+            gate_rep = evaluate_fleet_readiness(DispositionStore(store_path), consolidated_audits=audits_for_gate)
+            if not gate_rep.training_ready:
+                print("=== AXIOM Custom Retraining Gate: PENDING ===")
+                print("  Pre-trained AXIOM dual-model inference is already active across all tiers.")
+                print(f"  Custom local fine-tuning requires >= {gate_rep.required_endpoints} endpoints and >= {gate_rep.required_dispositions} dispositions (current score: {gate_rep.readiness_score:.1%}).")
+                for r in gate_rep.reasons:
+                    print(f"  • {r}")
+                print("  (Pass `--force` to override the statistical gate in lab/testing environments.)")
+                return
+
+        print("=== AXIOM Dual-Model Triage: Training Custom Model Weights ===")
         features_list, labels = load_training_data_from_store(store_path, drops_dir)
         if not features_list:
             print("[INFO] No labelled samples discovered from human dispositions.")
@@ -520,9 +554,41 @@ def cmd_triage(args: argparse.Namespace) -> None:
                 f"Ext:{weights.get('extensions', 0):.0%} "
                 f"Proc:{weights.get('processes', 0):.0%}"
             )
-            print(f"#{idx:<2} [{it.get('verdict')}] {it.get('host')} (Score: {it.get('escalation_score', 0):.2f})")
+            flags = []
+            if it.get("is_ood"):
+                flags.append("OOD_DRIFT")
+            if it.get("abstain"):
+                flags.append("CONFORMAL_ABSTAIN")
+            flag_str = f" [{' | '.join(flags)}]" if flags else ""
+            conf_str = f" | Conf: {it['confidence']:.0%}" if "confidence" in it else ""
+            print(f"#{idx:<2} [{it.get('verdict')}]{flag_str} {it.get('host')} (Score: {it.get('escalation_score', 0):.2f}{conf_str})")
             print(f"    Stream Attention: {w_str}")
             print(f"    Attribution:      {it.get('forensic_explanation')}\n")
+
+    elif action == "cve-queue":
+        q_path = Path(args.path)
+        if not q_path.exists():
+            print(f"CVE triage queue file not found at: {q_path}")
+            print("Run `shadow_audit consolidate --triage` to generate the CVE queue.")
+            return
+        data = json.loads(q_path.read_text(encoding="utf-8"))
+        summary = data.get("summary", {})
+        meta = data.get("model_metadata", {})
+        items = data.get("items", [])[: getattr(args, "limit", 20)]
+        print("=== AXIOM Endpoint CVE Triage Queue ===")
+        print(f"Generated At:       {data.get('generated_at')}")
+        print(f"Model Engine:       {meta.get('version')} (Provider: {meta.get('execution_provider', '').upper()})")
+        print(f"Queue Overview:     Candidates={summary.get('total_candidates', 0)} | "
+              f"Active Breach={summary.get('active_breach', 0)} | "
+              f"Manual Review={summary.get('manual_review', 0)} | "
+              f"Benign={summary.get('benign', 0)} | "
+              f"Abstentions={summary.get('abstentions', 0)} | OOD={summary.get('ood_flags', 0)}\n")
+        if not items:
+            print("No CISA KEV candidates matched across audited endpoints.")
+            return
+        for idx, it in enumerate(items, 1):
+            print(f"#{idx:<2} [{it.get('verdict')}] {it.get('host')} — {it.get('cve_id')} ({it.get('vendor')} {it.get('product')} {it.get('version')})")
+            print(f"    Summary: {it.get('forensic_summary')}\n")
 
 
 def _load_last_audit() -> Dict[str, Any]:
@@ -615,9 +681,24 @@ def cmd_disposition(args: argparse.Namespace) -> None:
         return
 
     if action == "export":
-        results = _load_last_audit()
-        results.setdefault("host", _audit_host(results))
-        rows = store.export_training_rows([results])
+        drops_dir_arg = getattr(args, "drops_dir", None)
+        audits_to_export: List[Dict[str, Any]] = []
+        if drops_dir_arg and Path(drops_dir_arg).exists():
+            for p in sorted(Path(drops_dir_arg).glob("*.json")):
+                if not p.name.startswith(".") and p.name != "admins.json":
+                    try:
+                        d = json.loads(p.read_text(encoding="utf-8"))
+                        if isinstance(d, dict):
+                            d.setdefault("host", p.stem.replace("audit_", ""))
+                            audits_to_export.append(d)
+                    except Exception:
+                        pass
+        else:
+            results = _load_last_audit()
+            results.setdefault("host", _audit_host(results))
+            audits_to_export.append(results)
+
+        rows = store.export_training_rows(audits_to_export)
         out = Path(args.out)
         out.parent.mkdir(parents=True, exist_ok=True)
         with out.open("w", encoding="utf-8") as fh:
@@ -713,12 +794,18 @@ def build_parser() -> argparse.ArgumentParser:
     tr_train.add_argument("--epochs", type=int, default=15, help="Number of training epochs")
     tr_train.add_argument("--lr", type=float, default=0.05, help="Learning rate")
     tr_train.add_argument("--out", default="audit_output/axiom_weights.json", help="Path to output weights JSON")
+    tr_train.add_argument("--force", action="store_true", help="Override the 500-endpoint / 2000-disposition statistical retraining gate")
     tr_train.set_defaults(func=cmd_triage)
 
-    tr_q = tr_sub.add_parser("queue", help="Display prioritized analyst queue with slot-attention attributions")
+    tr_q = tr_sub.add_parser("queue", help="Display prioritized Shadow AI analyst queue with slot-attention attributions")
     tr_q.add_argument("--path", default="audit_output/analyst_queue.json", help="Path to analyst_queue.json")
     tr_q.add_argument("--limit", type=int, default=20, help="Max endpoints to display")
     tr_q.set_defaults(func=cmd_triage)
+
+    tr_cve = tr_sub.add_parser("cve-queue", help="Display prioritized Endpoint CVE active-exploitation triage queue")
+    tr_cve.add_argument("--path", default="audit_output/cve_triage_queue.json", help="Path to cve_triage_queue.json")
+    tr_cve.add_argument("--limit", type=int, default=20, help="Max CVE candidates to display")
+    tr_cve.set_defaults(func=cmd_triage)
 
     # disposition (analyst verdicts)
     disp = sub.add_parser(
@@ -739,8 +826,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     disp_sub.add_parser("stats", help="Verdict counts and the analyst/rule disagreement rate")
 
-    de = disp_sub.add_parser("export", help="Export labelled rows for later model training")
+    de = disp_sub.add_parser("export", help="Export labelled BYOD rows (`mcp_stream`, `local_ai_stream`, `extensions_stream`, `processes_stream`, `label`) for AXIOM training")
     de.add_argument("--out", default="audit_output/disposition_training.jsonl")
+    de.add_argument("--drops-dir", default=None, help="Optional directory of fleet audit drops (e.g. fleet_audits) to join against")
     disp.set_defaults(func=cmd_disposition)
 
     lic = sub.add_parser("license", help="Verify or activate offline airgapped license keys")

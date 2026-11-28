@@ -16,6 +16,7 @@ from ..aibom import generate_aibom
 from ..alerts import AlertConfig, AlertEngine, _finding_key
 from ..policy import Policy, default_stoplist, load_inventory
 from ..reporting import build_results, upload_audit_drop, write_json
+from .cve_monitor import CVEMonitor
 from .extension_monitor import ExtensionAndEnvMonitor
 from .local_ai_monitor import LocalAIMonitor
 from .mcp_monitor import MCPMonitor
@@ -66,6 +67,7 @@ class LiveWatcher:
         mcp_servers, mcp_findings = MCPMonitor(approved_servers=approved_names).scan()
         local_services, local_findings = LocalAIMonitor(approved_tools=approved_names).scan()
         extensions, ext_findings = ExtensionAndEnvMonitor(approved_extensions=approved_names).scan()
+        cve_assets = CVEMonitor().scan(mcp_servers=mcp_servers)
 
         all_findings = proc_findings + mcp_findings + local_findings + ext_findings
         results = build_results(
@@ -73,6 +75,7 @@ class LiveWatcher:
             company=company,
             host=self.host,
         )
+        results["cve_inventory"] = [a.to_dict() for a in cve_assets]
         results["aibom"] = generate_aibom(
             company=company,
             host=self.host,
@@ -80,6 +83,7 @@ class LiveWatcher:
             local_services=local_services,
             browser_extensions=extensions,
             process_findings=proc_findings,
+            software_assets=cve_assets,
         )
 
         # Persist
