@@ -1110,18 +1110,26 @@ def run_server(
     httpd.console_token = console_token
     httpd.ingest_token = ingest_token
     
+    for s_name in ("stdout", "stderr"):
+        st = getattr(sys, s_name, None)
+        if hasattr(st, "reconfigure"):
+            try:
+                st.reconfigure(errors="replace")
+            except Exception:
+                pass
+
     print("==================================================================", flush=True)
-    print("  🛡️  ShadowAudit Central Governance & AXIOM Appliance Server", flush=True)
-    print(f"  • Console Web UI:      http://{host}:{port}/", flush=True)
-    print(f"  • Workstation Drop:    POST http://{host}:{port}/api/drop", flush=True)
-    print(f"  • Ingest Directory:    {AUDIT_DROPS_DIR.resolve()}", flush=True)
+    print("  [ShadowAudit] Central Governance & AXIOM Appliance Server", flush=True)
+    print(f"  * Console Web UI:      http://{host}:{port}/", flush=True)
+    print(f"  * Workstation Drop:    POST http://{host}:{port}/api/drop", flush=True)
+    print(f"  * Ingest Directory:    {AUDIT_DROPS_DIR.resolve()}", flush=True)
     if init_email and init_pwd:
-        print(f"  • Initial Super Admin: {init_email}", flush=True)
-        print(f"  • Initial Password:    {init_pwd}", flush=True)
-    print(f"  • Master Service Key:  {console_token}", flush=True)
-    print(f"  • Agent Drop Token:    {ingest_token}", flush=True)
-    print("  • Access Security:     Multi-Admin / Passwords / MFA Active", flush=True)
-    print("  • Air-Gapped Mode:     100% Offline (Zero Data Egress)", flush=True)
+        print(f"  * Initial Super Admin: {init_email}", flush=True)
+        print(f"  * Initial Password:    {init_pwd}", flush=True)
+    print(f"  * Master Service Key:  {console_token}", flush=True)
+    print(f"  * Agent Drop Token:    {ingest_token}", flush=True)
+    print("  * Access Security:     Multi-Admin / Passwords / MFA Active", flush=True)
+    print("  * Air-Gapped Mode:     100% Offline (Zero Data Egress)", flush=True)
     print("==================================================================", flush=True)
     print("Press Ctrl+C to stop server.\n", flush=True)
 

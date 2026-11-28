@@ -208,7 +208,7 @@ class AlertEngine:
         ts = datetime.now(timezone.utc).isoformat()
         print(f"\n=== ShadowAudit Alert [{ts}] host={source_host} ===")
         for f in findings:
-            print(f"  [{f.get('risk','?').upper():>6}] {f.get('tool','?')}  → {f.get('evidence','')}")
+            print(f"  [{f.get('risk','?').upper():>6}] {f.get('tool','?')}  -> {f.get('evidence','')}")
         print(f"  ({len(findings)} finding(s))\n")
         return True
 

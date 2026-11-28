@@ -192,3 +192,37 @@ def test_discover_user_homes_enumerates_multiple_users_when_elevated(tmp_path, m
     assert "bob" in names
     assert "Public" not in names
     assert "Shared" not in names
+
+
+def test_cli_and_alerts_strict_cp1252_windows_safety(tmp_path, monkeypatch):
+    """Simulate Windows non-UTF8 cp1252 pipe (errors='strict') so UnicodeEncodeError can never regress."""
+    import io
+    from shadow_audit.alerts import AlertConfig, AlertEngine
+    from shadow_audit.cli import build_parser
+
+    httpd, base, _ = _setup_test_server(tmp_path, monkeypatch)
+    raw_buf = io.BytesIO()
+    strict_cp1252 = io.TextIOWrapper(raw_buf, encoding="cp1252", errors="strict")
+    monkeypatch.setattr(sys, "stdout", strict_cp1252)
+    monkeypatch.setattr(sys, "stderr", strict_cp1252)
+
+    try:
+        parser = build_parser()
+        # 1. `audit --output-file --console-url` on strict cp1252
+        out_f = tmp_path / "win_cp1252_pkt.json"
+        a1 = parser.parse_args(["audit", "--output-file", str(out_f), "--console-url", base, "--token", httpd.ingest_token])
+        a1.func(a1)
+        strict_cp1252.flush()
+
+        # 2. `triage status` progress bar & unlocked features on strict cp1252
+        a2 = parser.parse_args(["triage", "status", "--store", str(tmp_path / "empty.jsonl")])
+        a2.func(a2)
+        strict_cp1252.flush()
+
+        # 3. `AlertEngine` stdout alert on strict cp1252
+        eng = AlertEngine(AlertConfig())
+        eng.fire([{"tool": "cursor", "risk": "high", "evidence": r"C:\Program Files\cursor\Cursor.exe"}], source_host="win11-host")
+        strict_cp1252.flush()
+    finally:
+        httpd.shutdown()
+        httpd.server_close()

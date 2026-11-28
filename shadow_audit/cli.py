@@ -176,7 +176,7 @@ def cmd_audit(args: argparse.Namespace) -> None:
         token = (getattr(args, "token", None) or "").strip()
         try:
             status_code, parsed = upload_audit_drop(console_url, results, token=token)
-            print(f"✓ Audit drop uploaded to {console_url.rstrip('/')}/api/drop (HTTP {status_code}, host={parsed.get('host', results.get('host'))})")
+            print(f"[OK] Audit drop uploaded to {console_url.rstrip('/')}/api/drop (HTTP {status_code}, host={parsed.get('host', results.get('host'))})")
         except Exception as exc:
             print(f"Error uploading audit drop to {console_url}: {exc}", file=sys.stderr)
             sys.exit(1)
@@ -219,7 +219,7 @@ def cmd_install_agent(args: argparse.Namespace) -> None:
     drop_endpoint = f"{console_url}/api/drop"
     try:
         status_code, parsed = upload_audit_drop(console_url, results, token=token)
-        print(f"✓ Baseline audit transmitted to {drop_endpoint} (HTTP {status_code})")
+        print(f"[OK] Baseline audit transmitted to {drop_endpoint} (HTTP {status_code})")
         print(f"  Host Enrolled:     {parsed.get('host', results.get('host'))}")
         print(f"  Findings Recorded: {parsed.get('findings_recorded', len(results.get('findings', [])))}")
     except urllib.error.HTTPError as e:
@@ -441,13 +441,13 @@ def cmd_triage(args: argparse.Namespace) -> None:
 
     if action == "enable":
         cfg_path = set_triage_policy(True)
-        print(f"✓ AXIOM Enterprise Triage enabled in {cfg_path}.")
+        print(f"[OK] AXIOM Enterprise Triage enabled in {cfg_path}.")
         print("  Consolidation runs (`shadow-audit consolidate`) will now execute multi-stream triage automatically.")
         return
 
     if action == "disable":
         cfg_path = set_triage_policy(False)
-        print(f"✓ AXIOM Enterprise Triage disabled in {cfg_path}.")
+        print(f"[OK] AXIOM Enterprise Triage disabled in {cfg_path}.")
         return
 
     if action == "train":
@@ -474,7 +474,7 @@ def cmd_triage(args: argparse.Namespace) -> None:
                 print("  Pre-trained AXIOM dual-model inference is already active across all tiers.")
                 print(f"  Custom local fine-tuning requires >= {gate_rep.required_endpoints} endpoints and >= {gate_rep.required_dispositions} dispositions (current score: {gate_rep.readiness_score:.1%}).")
                 for r in gate_rep.reasons:
-                    print(f"  • {r}")
+                    print(f"  * {r}")
                 print("  (Pass `--force` to override the statistical gate in lab/testing environments.)")
                 return
 
@@ -501,7 +501,7 @@ def cmd_triage(args: argparse.Namespace) -> None:
 
         bar_len = 24
         filled = int(report.readiness_score * bar_len)
-        bar = "█" * filled + "░" * (bar_len - filled)
+        bar = "#" * filled + "-" * (bar_len - filled)
 
         print("=== AXIOM Fleet Triage Readiness Meter ===")
         print(f"Overall Readiness: [{bar}] {report.readiness_score:.1%} ({'READY' if report.is_ready else 'PENDING'})\n")
@@ -512,11 +512,11 @@ def cmd_triage(args: argparse.Namespace) -> None:
 
         print("Readiness Criteria Status:")
         for r in report.reasons:
-            print(f"  • {r}")
+            print(f"  * {r}")
 
         print("\nUnlocked Capabilities:")
         for f in report.unlocked_features:
-            print(f"  ✓ {f}")
+            print(f"  [OK] {f.replace('—', '-')}")
 
     elif action == "queue":
         q_path = Path(args.path)
@@ -587,7 +587,7 @@ def cmd_triage(args: argparse.Namespace) -> None:
             print("No CISA KEV candidates matched across audited endpoints.")
             return
         for idx, it in enumerate(items, 1):
-            print(f"#{idx:<2} [{it.get('verdict')}] {it.get('host')} — {it.get('cve_id')} ({it.get('vendor')} {it.get('product')} {it.get('version')})")
+            print(f"#{idx:<2} [{it.get('verdict')}] {it.get('host')} - {it.get('cve_id')} ({it.get('vendor')} {it.get('product')} {it.get('version')})")
             print(f"    Summary: {it.get('forensic_summary')}\n")
 
 
@@ -731,7 +731,7 @@ def cmd_license(args: argparse.Namespace) -> None:
         if not info.is_valid:
             print(f"Error: Cannot activate invalid license key ({info.status_message})", file=sys.stderr)
             sys.exit(1)
-        print(f"✓ Activated ShadowAudit {info.tier.upper()} license for {info.company_name} ({info.seat_limit} seats, expires {info.expires_at}).")
+        print(f"[OK] Activated ShadowAudit {info.tier.upper()} license for {info.company_name} ({info.seat_limit} seats, expires {info.expires_at}).")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -896,7 +896,27 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _configure_safe_stdio() -> None:
+    """Ensure Windows non-UTF8 consoles/pipes (e.g. cp1252) never crash on Unicode output."""
+    for stream_name in ("stdout", "stderr"):
+        stream = getattr(sys, stream_name, None)
+        reconf = getattr(stream, "reconfigure", None)
+        if callable(reconf):
+            enc = (getattr(stream, "encoding", None) or "").lower()
+            try:
+                if "utf" not in enc:
+                    reconf(encoding="utf-8", errors="replace")
+                else:
+                    reconf(errors="replace")
+            except Exception:
+                try:
+                    reconf(errors="replace")
+                except Exception:
+                    pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _configure_safe_stdio()
     args = build_parser().parse_args(argv)
     if getattr(args, "func", None) is None:
         args.output_file = None
