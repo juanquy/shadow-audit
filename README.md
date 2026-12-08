@@ -1,6 +1,6 @@
 # ShadowAudit — Endpoint AI & MCP Auditor + ISO 42001 Compliance Evidence
 
-[![CI](https://github.com/virgee-llc/shadow-audit/actions/workflows/ci.yml/badge.svg)](https://github.com/virgee-llc/shadow-audit/actions/workflows/ci.yml)
+[![CI](https://github.com/juanquy/shadow-audit/actions/workflows/ci.yml/badge.svg)](https://github.com/juanquy/shadow-audit/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![CycloneDX 1.5](https://img.shields.io/badge/CycloneDX-v1.5_ML--BOM-7c3aed.svg)](https://cyclonedx.org)
 [![ISO/IEC 42001](https://img.shields.io/badge/ISO%2FIEC_42001-Compliant_Attestation-0284c7.svg)](https://www.iso.org/standard/81230.html)
@@ -122,7 +122,7 @@ ShadowAudit operates on a **Dual-Mode Single Binary Architecture**. The same lig
 
 ### Step 1: Deploy the Central Server Appliance (Only Done Once)
 
-Download the Server Appliance Package from the latest [GitHub Release](https://github.com/virgee-llc/shadow-audit/releases/latest):
+Download the Server Appliance Package from the latest [GitHub Release](https://github.com/juanquy/shadow-audit/releases/latest):
 
 #### On Linux Server / VM (Ubuntu, Debian, RHEL, Rocky):
 ```bash

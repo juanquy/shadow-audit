@@ -80,7 +80,7 @@ DIST_DIR = _resolve_resource_dir("dist")
 DEPLOY_DIR = _resolve_resource_dir("deploy")
 GITHUB_RELEASES_BASE = os.environ.get(
     "SHADOW_AUDIT_RELEASES_URL",
-    "https://github.com/virgee-llc/shadow-audit/releases/latest/download",
+    "https://github.com/juanquy/shadow-audit/releases/latest/download",
 )
 PLATFORM_BINARIES: Dict[str, str] = {
     "windows-x64": "shadow-audit-windows-x64.exe",

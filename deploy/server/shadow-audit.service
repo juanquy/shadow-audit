@@ -1,6 +1,6 @@
 [Unit]
 Description=ShadowAudit Central Governance & AXIOM Appliance Server
-Documentation=https://github.com/virgee-llc/shadow-audit
+Documentation=https://github.com/juanquy/shadow-audit
 After=network.target
 
 [Service]

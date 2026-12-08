@@ -220,7 +220,7 @@ function renderLicenseEmailHtml({ companyName, tier, seats, expiresAtIso, licens
           </tr>
           <tr>
             <td style="font-size: 12px; line-height: 1.4; color: #6e7681;">
-              <p style="margin: 0;">Documentation &amp; MDM Packages: <a href="https://github.com/virgee-llc/shadow-audit" style="color: #58a6ff;">github.com/virgee-llc/shadow-audit</a></p>
+              <p style="margin: 0;">Documentation &amp; MDM Packages: <a href="https://github.com/juanquy/shadow-audit" style="color: #58a6ff;">github.com/juanquy/shadow-audit</a></p>
             </td>
           </tr>
         </table>
